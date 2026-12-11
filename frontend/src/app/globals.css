@@ -380,6 +380,21 @@ nav.top .links a.active::after{content:"";position:absolute;left:.65rem;right:.6
   padding-left: 1rem;
 }
 
+.terminal-cursor {
+  display: inline-block;
+  width: 0.55em;
+  height: 1.1em;
+  margin-left: 0.15em;
+  background: var(--acc);
+  vertical-align: text-bottom;
+  animation: cursor-blink 1s step-end infinite;
+}
+
+@keyframes cursor-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0; }
+}
+
 /* Sections */
 section {
   padding: 4rem 0;

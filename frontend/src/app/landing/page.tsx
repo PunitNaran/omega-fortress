@@ -1,5 +1,6 @@
 import Link from "next/link";
 import Icon from "@/components/icon";
+import LiveTerminal from "@/components/liveTerminal";
 
 export default function LandingPage() {
   return (
@@ -55,39 +56,7 @@ export default function LandingPage() {
         </div>
         
         <div className="hero-visual">
-          <div className="terminal-mock">
-            <div className="terminal-header">
-              <span className="terminal-dot red"></span>
-              <span className="terminal-dot yellow"></span>
-              <span className="terminal-dot green"></span>
-              <span className="terminal-title">omega-cli</span>
-            </div>
-            <div className="terminal-body">
-              <div className="terminal-line">
-                <span className="terminal-prompt">$</span>
-                <span className="terminal-cmd">omega-cli entropy draw 256</span>
-              </div>
-              <div className="terminal-line terminal-output">
-                ✓ Drew 256 bytes from 5-source entropy pool
-              </div>
-              <div className="terminal-line terminal-output">
-                ✓ Shannon entropy: 7.998 bits/byte
-              </div>
-              <div className="terminal-line terminal-output">
-                ✓ CHSH parameter: S = 2.842 (violates Bell inequality)
-              </div>
-              <div className="terminal-line">
-                <span className="terminal-prompt">$</span>
-                <span className="terminal-cmd">omega-cli vault seal secret.txt</span>
-              </div>
-              <div className="terminal-line terminal-output">
-                ✓ Shamir 3-of-5 split complete
-              </div>
-              <div className="terminal-line terminal-output">
-                ✓ LUKS2 detached header created
-              </div>
-            </div>
-          </div>
+          <LiveTerminal />
         </div>
       </section>
 
