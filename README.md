@@ -6,7 +6,7 @@
 
 [![Rust](https://img.shields.io/badge/rust-1.96%2B-orange?logo=rust)](https://www.rust-lang.org)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
-[![Tests](https://img.shields.io/badge/unit_tests-87-brightgreen)](#-testing)
+[![Tests](https://img.shields.io/badge/unit_tests-57-brightgreen)](#-testing)
 [![Pi 5](https://img.shields.io/badge/target-Raspberry_Pi_5-c51a4a?logo=raspberrypi)](https://www.raspberrypi.com/products/raspberry-pi-5/)
 
 *Entropy from silicon. Keys that survive quantum computers. A vault that destroys itself if opened by force.*
@@ -182,7 +182,7 @@ Copy `.env.example` and override only what you need — **every variable is opti
 ## Testing
 
 ```bash
-make test-rust    # 87 unit tests: KAT vectors, protocol round-trips, tamper logic
+make test-rust    # 57 unit tests: KAT vectors, protocol round-trips, tamper logic
 make test-go      # Go cgo cross-language KAT vectors
 python3 tools/wc_ref.py   # regenerate Wegman-Carter reference vectors
 ```
@@ -212,7 +212,7 @@ The tamper front-end is a breadboard build (Teensy 3.6 ADC → 4 digital lines �
 
 | Area | State |
 |------|-------|
-| 12-crate Rust workspace, 87 unit tests | ✅ |
+| 12-crate Rust workspace, 57 unit tests | ✅ |
 | 6 daemons + gateway live on Pi 5 (hardened systemd) | ✅ |
 | LUKS2 detached-header vault provisioned (238 GB) | ✅ |
 | WASM console, 12 pages, standalone mode | ✅ |
