@@ -420,7 +420,7 @@ section {
   border: 1px solid var(--line);
   border-radius: 12px;
   padding: 2rem;
-  transition: all 0.2s;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
 }
 
 .feature-card:hover {
