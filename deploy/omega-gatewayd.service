@@ -1,0 +1,30 @@
+[Unit]
+Description=OMEGA-FORTRESS vault gateway (Pi 5 enclave)
+After=network.target
+Wants=network.target
+
+[Service]
+Type=simple
+User=omegavault
+WorkingDirectory=/home/dietpi/omegavault
+Environment=OMEGA_GW_ADDR=0.0.0.0:8443
+Environment=LIBCLANG_PATH=/usr/lib/llvm-19/lib
+ExecStart=/home/dietpi/omegavault/target/release/omega-gatewayd
+Restart=on-failure
+RestartSec=3
+
+# --- Layer 2 hardening (mirrors deploy/omega-entropyd.service) -------------
+NoNewPrivileges=yes
+MemoryDenyWriteExecute=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+PrivateTmp=yes
+LimitMEMLOCK=infinity
+CPUAffinity=0 1 2 3
+# --- End Layer 2 -----------------------------------------------------------
+
+[Install]
+WantedBy=multi-user.target
