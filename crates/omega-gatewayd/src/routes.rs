@@ -183,15 +183,8 @@ pub async fn entropy_draw(
 ) -> Result<Json<EntropyResp>, (axum::http::StatusCode, Json<serde_json::Value>)> {
     // Floor 8 (not 64): the signers draw 8-byte (Lamport) and 32-byte (SLH) digests.
     let n: usize = req.n.unwrap_or(64).clamp(8, 65536);
-    let raw = omega_entropyd::harvest_raw(n * 4);
+    let (raw, sources) = omega_entropyd::harvest_with_sources(n * 4);
     let data = omega_entropyd::sponge_condition(&raw, n);
-    let sources = vec![
-        "hwrng".into(),
-        "urandom".into(),
-        "jitter".into(),
-        "iio-shot-noise".into(),
-        "qrng-usb".into(),
-    ];
     Ok(Json(EntropyResp {
         data: b64(&data),
         bytes: data.len(),

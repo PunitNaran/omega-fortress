@@ -26,7 +26,7 @@ No cloud. No third-party trust. No single mathematical assumption your security 
 ## Features
 
 - **11-layer defense stack** — physical tamper detection (L0) through Shamir secret sharing (L10), each layer independently verifiable
-- **5-source entropy** — BCM2712 hardware TRNG ⊕ OS urandom ⊕ ARM64 clock jitter ⊕ IIO shot-noise ⊕ QRNG, mixed through a SHA3-512 sponge with a CHSH/BB84 QBER quantum gate
+- **Multi-source entropy** — BCM2712 hardware TRNG ⊕ OS urandom ⊕ ARM64 clock jitter, mixed through a SHA3-512 sponge with a CHSH/BB84 QBER quantum gate. Optional: ANU QRNG (free API) and USB QRNG char device — each reported honestly, only sources that actually contributed appear in the response.
 - **Triple-hybrid PQC KEM** — X25519 + FrodoKEM-1344 + HQC-256: an attacker must break three unrelated mathematical families (elliptic curves, unstructured lattices, error-correcting codes) simultaneously
 - **Post-quantum signatures** — SLH-DSA-SHAKE-256s (FIPS 205, hash-based) and single-use Lamport one-time signatures
 - **Dual-primitive hashing** — SHA3-512 ⊕ BLAKE3-512 everywhere a single hash would do; collision resistance survives a breakthrough in either
@@ -177,7 +177,7 @@ Copy `.env.example` and override only what you need — **every variable is opti
 | `OMEGA_DIODE_GPIO` | `14` | One-way diode GPIO line |
 | `OMEGA_KILL_BLKDEV` | *(empty)* | Block device for the tamper kill-plan |
 | `LUKS2_HEADER_PATH` | *(empty)* | Detached LUKS2 header location |
-| `VITE_ANU_QRNG_API_KEY` | *(empty)* | ANU quantum RNG (optional 5th source) |
+| `OMEGA_ANU_QRNG` | `0` | Set to `1` to enable ANU QRNG (free API, 2s timeout, degrades gracefully) |
 
 ## Testing
 
@@ -196,7 +196,7 @@ CI (`.github/workflows/deploy-pages.yml`) runs the Rust + Go KAT suites and depl
 | Raspberry Pi 5 (8 GB) | ✅ required | BCM2712 TRNG, RP1 GPIO |
 | NVMe HAT + drive | ✅ recommended | LUKS2 vault target (238 GB provisioned) |
 | Hailo-8 M.2 accelerator | ⬜ optional | Side-channel monitoring (L3) |
-| USB QRNG (e.g. QRNG-RN02) | ⬜ optional | 5th entropy source — hot-plug, auto-detected |
+| USB QRNG (e.g. QRNG-RN02) | ⬜ optional | Bonus entropy source — hot-plug, auto-detected via /dev/qrng |
 | Tamper sensors (LDR/button/4N35/LM393 via Teensy 3.6) | ⬜ optional | GPIO 17/18/22/23 quorum — see wiring guide below |
 
 The tamper front-end is a breadboard build (Teensy 3.6 ADC → 4 digital lines → Pi GPIO); full schematic, parts list, Arduino sketch and step-by-step assembly are in [`docs/omega-l0-wiring.pdf`](docs/omega-l0-wiring.pdf).

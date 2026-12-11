@@ -1,12 +1,13 @@
-//! omega-entropyd: 5-source entropy harvester conditioned via SHA3-512 sponge
+//! omega-entropyd: multi-source entropy harvester conditioned via SHA3-512 sponge
 //! into a mlockall'd ring buffer. Serves entropy over UDS.
 //!
-//! Sources (in order of priority):
-//!   1. /dev/hwrng          — BCM2712 hardware TRNG
+//! Sources (only those that actually contribute bytes are reported):
+//!   1. /dev/hwrng          — BCM2712 hardware TRNG (always present on Pi 5)
 //!   2. /dev/urandom        — kernel CSPRNG (getrandom-backed)
-//!   3. ARM timestamp jitter — low bits of SystemTime (process-local)
-//!   4. SPI shot-noise ADC   — simulated (no real ADC on this Pi5 config)
-//!   5. ANU QRNG             — optional, network-based, stub for now
+//!   3. ARM timestamp jitter — low bits of SystemTime (process-local, always)
+//!   4. /dev/iio:device0    — SPI shot-noise ADC (MCP3008, optional hardware)
+//!   5. ANU QRNG API        — free quantum entropy, opt-in via OMEGA_ANU_QRNG=1
+//!   6. /dev/qrng           — USB QRNG char device (QRNG-RN02, optional hardware)
 
 pub mod quantum;
 
@@ -70,22 +71,29 @@ impl EntropyPool {
     }
 }
 
-/// Harvest raw bytes from the available sources.
-/// ponytail: blocking reads from /dev/hwrng + /dev/urandom + SystemTime.
-/// No real SPI ADC or ANU QRNG on this board; those are stubs.
-pub fn harvest_raw(n: usize) -> Vec<u8> {
+/// Harvest raw bytes from the available sources, returning (bytes, active_source_names).
+/// Only sources that actually contributed bytes are reported — no hardcoded labels.
+pub fn harvest_with_sources(n: usize) -> (Vec<u8>, Vec<String>) {
     let mut out = Vec::with_capacity(n);
+    let mut sources = Vec::new();
+
     // Source 1: /dev/hwrng (BCM2712 TRNG)
     if let Ok(mut f) = std::fs::File::options().read(true).open("/dev/hwrng") {
         let mut chunk = [0u8; 256];
         let read = f.read(&mut chunk).unwrap_or(0);
-        out.extend_from_slice(&chunk[..read]);
+        if read > 0 {
+            out.extend_from_slice(&chunk[..read]);
+            sources.push("hwrng".into());
+        }
     }
     // Source 2: /dev/urandom (getrandom-backed)
     if let Ok(mut f) = std::fs::File::options().read(true).open("/dev/urandom") {
         let mut chunk = [0u8; 256];
         let read = f.read(&mut chunk).unwrap_or(0);
-        out.extend_from_slice(&chunk[..read]);
+        if read > 0 {
+            out.extend_from_slice(&chunk[..read]);
+            sources.push("urandom".into());
+        }
     }
     // Source 3: ARM timestamp jitter (low 4 bytes of SystemTime)
     let t = std::time::SystemTime::now()
@@ -93,31 +101,115 @@ pub fn harvest_raw(n: usize) -> Vec<u8> {
         .unwrap()
         .as_nanos();
     out.extend_from_slice(&t.to_le_bytes());
-    // Source 4: SPI shot-noise ADC — the Pi 5 RP1 has no on-die ADC, so a
-    // MCP3008 (8-ch 10-bit) over SPI0 is the standard add-on. The kernel
-    // exposes it as an IIO char device at /dev/iio:device0 when the
-    // `iio-kernel` module is loaded and the SPI device is probed. Read 32
-    // bytes (16 × 10-bit samples, 2 bytes each) of shot noise.
+    sources.push("jitter".into());
+    // Source 4: SPI shot-noise ADC (MCP3008 over SPI0 -> /dev/iio:device0)
     if let Ok(mut f) = std::fs::File::options().read(true).open("/dev/iio:device0") {
         let mut chunk = [0u8; 32];
         let read = f.read(&mut chunk).unwrap_or(0);
-        out.extend_from_slice(&chunk[..read]);
+        if read > 0 {
+            out.extend_from_slice(&chunk[..read]);
+            sources.push("iio-shot-noise".into());
+        }
     }
-    // Source 5: external QRNG — an optional USB QRNG dongle (e.g. ID Quantique
-    // QRNG-RN02) exposes a char device at /dev/qrng. On the air-gapped Tier 0
-    // Pi 5 there is no network path to a remote ANU service, so the QRNG must
-    // be a local USB device. 64 bytes = 512 bits of true quantum entropy.
+    // Source 5: ANU QRNG (free, best-effort, zero-dependency HTTP GET)
+    // Opt-in via OMEGA_ANU_QRNG=1 — no surprise network calls in tests or air-gapped mode.
+    if std::env::var("OMEGA_ANU_QRNG").ok().as_deref() == Some("1") {
+        if let Some(bytes) = anu_qrng_fetch(32) {
+            out.extend_from_slice(&bytes);
+            sources.push("anu-qrng".into());
+        }
+    }
+    // Source 6: external USB QRNG char device (QRNG-RN02 -> /dev/qrng)
     if let Ok(mut f) = std::fs::File::options().read(true).open("/dev/qrng") {
         let mut chunk = [0u8; 64];
         let read = f.read(&mut chunk).unwrap_or(0);
-        out.extend_from_slice(&chunk[..read]);
+        if read > 0 {
+            out.extend_from_slice(&chunk[..read]);
+            sources.push("qrng-usb".into());
+        }
     }
-    if out.len() < n {
-        out.resize(n, 0);
+    // Top up to requested size from the sources we have.
+    while out.len() < n {
+        let mut chunk = [0u8; 64];
+        if let Ok(mut f) = std::fs::File::options().read(true).open("/dev/urandom") {
+            let read = f.read(&mut chunk).unwrap_or(0);
+            out.extend_from_slice(&chunk[..read]);
+        } else {
+            break;
+        }
+    }
+    out.truncate(n);
+    (out, sources)
+}
+
+/// Fetch up to `want` bytes from the ANU QRNG free API.
+/// Returns None on any failure (timeout, DNS, HTTP error, bad JSON).
+/// Zero-dependency: plain TCP + manual HTTP/1.0 GET, 3s timeout.
+/// ANU free tier: 100,000 bits/day, no API key required for the basic endpoint.
+fn anu_qrng_fetch(want: usize) -> Option<Vec<u8>> {
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::TcpStream;
+    use std::time::Duration;
+
+    let addr = "qrng.anu.edu.au:80";
+    let addr_parsed: std::net::SocketAddr = addr.parse().ok()?;
+    let mut stream = std::net::TcpStream::connect_timeout(&addr_parsed, std::time::Duration::from_secs(2)).ok()?;
+    stream.set_read_timeout(Some(Duration::from_secs(3))).ok()?;
+    stream.set_write_timeout(Some(Duration::from_secs(3))).ok()?;
+
+    // Request hex16 (4 bytes per hex pair), length=want
+    let req = format!(
+        "GET /API/jsonI.php?length={want}&type=hex16&size=1 HTTP/1.0\r\nHost: qrng.anu.edu.au\r\nConnection: close\r\n\r\n"
+    );
+    stream.write_all(req.as_bytes()).ok()?;
+
+    // Read response, skip headers, parse the JSON body.
+    let mut reader = BufReader::new(stream);
+    let mut body = String::new();
+    let mut in_body = false;
+    loop {
+        let mut line = String::new();
+        match reader.read_line(&mut line) {
+            Ok(0) => break,
+            Ok(_) => {
+                if in_body {
+                    body.push_str(&line);
+                } else if line.trim().is_empty() {
+                    in_body = true;
+                }
+            }
+            Err(_) => return None,
+        }
+    }
+
+    // Minimal JSON parse: extract the "data" array of hex strings.
+    let data_start = body.find("\"data\":[").unwrap_or(0) + 7;
+    let data_end = body[data_start..].find(']')? + data_start;
+    let arr = &body[data_start..data_end];
+
+    let mut bytes = Vec::with_capacity(want);
+    for part in arr.split(',') {
+        let hex = part.trim().trim_matches('"');
+        let mut i = 0;
+        while i + 1 < hex.len() && bytes.len() < want {
+            let byte = u8::from_str_radix(&hex[i..i + 2], 16).ok()?;
+            bytes.push(byte);
+            i += 2;
+        }
+        if bytes.len() >= want {
+            break;
+        }
+    }
+    if bytes.is_empty() {
+        None
     } else {
-        out.truncate(n);
+        Some(bytes)
     }
-    out
+}
+
+/// Harvest raw bytes from the available sources (backward-compatible wrapper).
+pub fn harvest_raw(n: usize) -> Vec<u8> {
+    harvest_with_sources(n).0
 }
 
 #[cfg(test)]
@@ -146,5 +238,19 @@ mod tests {
         pool.refill(&raw);
         let taken = pool.take(64);
         assert_eq!(taken.len(), 64);
+    }
+
+    #[test]
+    fn harvest_reports_only_real_sources() {
+        let (bytes, sources) = harvest_with_sources(64);
+        assert_eq!(bytes.len(), 64);
+        // jitter is always present (SystemTime always works)
+        assert!(sources.contains(&"jitter".to_string()));
+        // ANU QRNG is opt-in — should NOT appear without env var
+        assert!(!sources.contains(&"anu-qrng".to_string()));
+        // No source should appear that did not contribute
+        for s in &sources {
+            assert!(["hwrng", "urandom", "jitter", "iio-shot-noise", "anu-qrng", "qrng-usb"].contains(&s.as_str()));
+        }
     }
 }
