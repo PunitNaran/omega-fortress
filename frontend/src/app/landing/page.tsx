@@ -25,7 +25,7 @@ export default function LandingPage() {
           </p>
           
           <div className="hero-actions">
-            <Link href="/" className="btn btn-primary btn-lg">
+            <Link href="/entropy" className="btn btn-primary btn-lg">
               <Icon name="bolt" size={18} />
               Launch Console
             </Link>
@@ -124,22 +124,22 @@ export default function LandingPage() {
         
         <div className="use-case-grid">
           <div className="use-case">
-            <h3>🎓 Students & Researchers</h3>
+            <h3>Students &amp; Researchers</h3>
             <p>Learn cryptographic primitives in a controlled environment. Experiment with quantum-safe algorithms without cloud dependencies.</p>
           </div>
           
           <div className="use-case">
-            <h3>🔒 Security Professionals</h3>
+            <h3>Security Professionals</h3>
             <p>Audit-ready implementation of NIST post-quantum standards. Hardware-backed key storage for high-value targets.</p>
           </div>
           
           <div className="use-case">
-            <h3>🏫 Educators</h3>
+            <h3>Educators</h3>
             <p>Demonstrate real cryptographic systems to students. Every layer is inspectable, every operation is logged.</p>
           </div>
           
           <div className="use-case">
-            <h3>🚀 Privacy Advocates</h3>
+            <h3>Privacy Advocates</h3>
             <p>Cryptographic sovereignty. Run your own security infrastructure without trusting third parties.</p>
           </div>
         </div>
@@ -189,10 +189,10 @@ omega-cli vault seal secret.txt`}</code>
 
       {/* CTA */}
       <section className="cta">
-        <h2>Ready to Take Control?</h2>
-        <p>Join the growing community building cryptographic sovereignty.</p>
+        <h2>Run your own enclave</h2>
+        <p>Clone the repo, deploy to a Pi 5, and the console is yours — no cloud, no third party.</p>
         <div className="cta-actions">
-          <Link href="/" className="btn btn-primary btn-lg">
+          <Link href="/entropy" className="btn btn-primary btn-lg">
             Launch Console
           </Link>
           <a href="https://github.com/PunitNaran/omega-fortress" className="btn btn-secondary btn-lg" target="_blank" rel="noopener">

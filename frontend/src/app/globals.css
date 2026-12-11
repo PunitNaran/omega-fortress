@@ -222,7 +222,7 @@ nav.top .links a.active::after{content:"";position:absolute;left:.65rem;right:.6
 
 .hero-title {
   font-size: 3.5rem;
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1.1;
   margin: 0;
   display: flex;
@@ -249,36 +249,28 @@ nav.top .links a.active::after{content:"";position:absolute;left:.65rem;right:.6
   flex-wrap: wrap;
 }
 
-.btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.75rem 1.5rem;
-  border-radius: 8px;
-  font-weight: 600;
-  text-decoration: none;
-  transition: all 0.2s;
-  border: 1px solid transparent;
-}
-
+/* Landing buttons — the console .btn already exists; landing only adds size.
+   No second .btn definition: it clobbered the console button with transition:all,
+   colored glow shadows and translateY hovers (slop). Hover = surface step only. */
 .btn-lg {
-  padding: 1rem 2rem;
-  font-size: 1.125rem;
+  padding: 0.85rem 1.6rem;
+  font-size: 1rem;
 }
 
 .btn-primary {
   background: var(--acc);
-  color: var(--bg);
+  color: #04140d;
+  border-color: var(--acc);
+  font-weight: 600;
 }
 
 .btn-primary:hover {
-  background: #2fc08a;
-  transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(55, 214, 158, 0.3);
+  background: #4fe0ab;
+  border-color: #4fe0ab;
 }
 
 .btn-secondary {
-  background: var(--card);
+  background: var(--bg2);
   color: var(--tx);
   border-color: var(--line);
 }
@@ -303,7 +295,7 @@ nav.top .links a.active::after{content:"";position:absolute;left:.65rem;right:.6
 
 .stat-value {
   font-size: 2rem;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--acc);
   font-family: var(--mono);
 }
@@ -403,7 +395,7 @@ section {
 
 .section-title {
   font-size: 2.5rem;
-  font-weight: 700;
+  font-weight: 600;
   text-align: center;
   margin: 0 0 1rem;
 }
@@ -432,9 +424,8 @@ section {
 }
 
 .feature-card:hover {
-  border-color: var(--acc);
-  transform: translateY(-4px);
-  box-shadow: 0 8px 24px rgba(55, 214, 158, 0.1);
+  border-color: var(--line2);
+  background: var(--card2);
 }
 
 .feature-icon {
@@ -511,7 +502,7 @@ section {
   background: var(--acc);
   color: var(--bg);
   border-radius: 50%;
-  font-weight: 700;
+  font-weight: 600;
   font-size: 1.25rem;
   margin-bottom: 1rem;
 }
@@ -550,7 +541,7 @@ section {
 
 .cta h2 {
   font-size: 2.5rem;
-  font-weight: 700;
+  font-weight: 600;
   margin: 0 0 1rem;
 }
 
