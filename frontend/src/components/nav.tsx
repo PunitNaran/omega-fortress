@@ -8,6 +8,7 @@ import Icon from "./icon";
 import { enclave } from "@/lib/enclaveClient";
 
 const LINKS = [
+  ["/landing", "Home"],
   ["/", "Entropy"],
   ["/passwords", "Passwords"],
   ["/cold-vault", "Cold Vault"],
