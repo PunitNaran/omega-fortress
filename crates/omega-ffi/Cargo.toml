@@ -1,0 +1,17 @@
+[package]
+name = "omega-ffi"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "C/Go FFI over the OmegaVault SOTA crypto: dual-digest KDF, ChaCha20->AES-256-GCM cascade AEAD, triple-hybrid PQC KEM (X25519+FrodoKEM-1344+HQC-256), Shamir t-of-n secret sharing."
+
+[lib]
+name = "omega_ffi"
+# staticlib is what the converter's Go cgo links against; cdylib is kept so a
+# native host can dlopen it too. The workspace [profile.release] (opt-3, fat LTO,
+# codegen-units=1, panic=abort) is inherited, so no per-crate profile here.
+crate-type = ["cdylib", "staticlib"]
+
+[dependencies]
+omega-pqcd = { path = "../omega-pqcd" }
+omega-vaultd = { path = "../omega-vaultd" }

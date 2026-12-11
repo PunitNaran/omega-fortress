@@ -1,0 +1,29 @@
+# omega-authd — cascaded KDF (Argon2id→scrypt→HMAC-SHA3) + FIDO2/CTAP2 gate.
+# Layer 6: per-boot pepper, capability tokens, optional USB FIDO2 key.
+[Unit]
+Description=PI5-OMEGA-VAULT: credential + FIDO2 daemon
+After=omega-entropyd.service
+Requires=omega-entropyd.service
+
+[Service]
+Type=simple
+User=omegavault
+Group=omegavault
+ExecStart=/usr/local/bin/omega-authd
+# --- Layer 2 hardening ---------------------------------------------------
+LimitMEMLOCK=infinity
+NoNewPrivileges=yes
+MemoryDenyWriteExecute=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ProtectKernelTunables=yes
+PrivateTmp=yes
+# FIDO2 key is a USB HID device → PrivateDevices must stay ON so the
+# token is visible, but we do not expose /dev/hwrng here.
+CPUAffinity=0 1 2 3
+# --- End Layer 2 ----------------------------------------------------------
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

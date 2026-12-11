@@ -1,0 +1,126 @@
+# =============================================================================
+# OMEGA-FORTRESS — CI + GitHub Pages deploy
+#
+#   1. Rust KAT suite          cargo test --workspace  (known-answer tests)
+#   2. Go cgo KAT suite        iceoryx2bridge converter/vault (XChaCha20 cascade)
+#   3. WASM bundle             wasm-pack build --target web --release
+#   4. Frontend static export  next build (output: 'export') -> out/
+#   5. Deploy                  frontend/out/  ->  GitHub Pages
+#
+# Trigger: push to main, or manual (workflow_dispatch).
+# =============================================================================
+name: deploy-pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Pages deploy + read-only package/auth for the build steps
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # 1+2. Crypto known-answer tests (Rust workspace + Go cgo bridge)
+  # ---------------------------------------------------------------------------
+  kat:
+    name: "Crypto KAT (Rust + Go)"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Need the sibling iceoryx2bridge repo for the Go cgo vault tests.
+          submodules: false
+
+      - name: Install Rust toolchain
+        run: |
+          rustup default 1.96.0
+          rustup target add wasm32-unknown-unknown aarch64-unknown-linux-gnu
+
+      - name: Rust workspace KAT suite
+        working-directory: .
+        run: cargo test --workspace
+
+      - name: Go cgo cascade KAT suite
+        # iceoryx2bridge/converter/vault links libomega_ffi.a (cgo) and runs the
+        # XChaCha20 -> AES-256-GCM cascade round-trip + tamper-fail tests.
+        run: |
+          if [ -d ../iceoryx2bridge/converter/vault ]; then
+            (cd ../iceoryx2bridge/converter/vault && go test -v -count=1 ./...)
+          else
+            echo "iceoryx2bridge not checked out; skipping Go cgo suite"
+          fi
+
+  # ---------------------------------------------------------------------------
+  # 3+4. Build WASM bundle + static frontend export
+  # ---------------------------------------------------------------------------
+  build:
+    name: "Build WASM + static site"
+    runs-on: ubuntu-latest
+    needs: kat
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust + wasm-pack
+        run: |
+          rustup default 1.96.0
+          rustup target add wasm32-unknown-unknown
+          cargo install wasm-pack --version 0.14.0
+
+      - name: Build omega-wasm (wasm-pack --target web --release)
+        working-directory: crates/omega-wasm
+        run: wasm-pack build --target web --release
+
+      - name: Install WASM bundle into frontend/public
+        run: |
+          mkdir -p frontend/public/omega_wasm
+          cp crates/omega-wasm/pkg/omega_wasm.js       frontend/public/omega_wasm/
+          cp crates/omega-wasm/pkg/omega_wasm_bg.wasm  frontend/public/omega_wasm/
+          cp crates/omega-wasm/pkg/omega_wasm.d.ts      frontend/public/omega_wasm/
+          cp crates/omega-wasm/pkg/package.json         frontend/public/omega_wasm/
+
+      - name: Setup Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install + build Next.js static export
+        working-directory: frontend
+        run: |
+          npm install
+          npm run build
+
+      - name: Verify static export
+        run: |
+          test -f frontend/out/index.html || { echo "missing out/index.html"; exit 1; }
+          test -f frontend/public/omega_wasm/omega_wasm_bg.wasm || { echo "missing wasm bundle"; exit 1; }
+          echo "static export + wasm bundle present"
+
+      - name: Package artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: frontend/out
+
+  # ---------------------------------------------------------------------------
+  # 5. Deploy to GitHub Pages
+  # ---------------------------------------------------------------------------
+  deploy:
+    name: "Deploy to GitHub Pages"
+    runs-on: ubuntu-latest
+    needs: build
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4

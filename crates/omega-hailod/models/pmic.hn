@@ -1,0 +1,151 @@
+{
+    "name": "pmic",
+    "net_params": {
+        "version": "1.0",
+        "stage": "HN",
+        "clusters_placement": [[]],
+        "clusters_to_skip": [],
+        "output_layers_order": ["pmic/fc2"],
+        "is_transformer": false,
+        "transposed_net": false,
+        "net_scopes": ["pmic"],
+        "lora_adapters": []
+    },
+    "layers": {
+        "pmic/input_layer1": {
+            "type": "input_layer",
+            "input": [],
+            "output": ["pmic/conv1"],
+            "input_shapes": [[-1, 32, 32, 1]],
+            "output_shapes": [[-1, 32, 32, 1]],
+            "original_names": ["pmic_in"],
+            "compilation_params": {},
+            "quantization_params": {},
+            "transposed": false,
+            "engine": "nn_core",
+            "io_type": "standard"
+        },
+        "pmic/conv1": {
+            "type": "conv",
+            "input": ["pmic/input_layer1"],
+            "output": ["pmic/maxpool1"],
+            "input_shapes": [[-1, 32, 32, 1]],
+            "output_shapes": [[-1, 32, 32, 8]],
+            "original_names": ["c1"],
+            "compilation_params": {},
+            "quantization_params": {},
+            "params": {
+                "kernel_shape": [3, 3, 1, 8],
+                "strides": [1, 1, 1, 1],
+                "dilations": [1, 1, 1, 1],
+                "padding": "SAME_TENSORFLOW",
+                "groups": 1,
+                "layer_disparity": 1,
+                "input_disparity": 1,
+                "batch_norm": false,
+                "elementwise_add": false,
+                "activation": "linear"
+            }
+        },
+        "pmic/maxpool1": {
+            "type": "maxpool",
+            "input": ["pmic/conv1"],
+            "output": ["pmic/conv2"],
+            "input_shapes": [[-1, 32, 32, 8]],
+            "output_shapes": [[-1, 16, 16, 8]],
+            "original_names": ["p1"],
+            "compilation_params": {},
+            "quantization_params": {},
+            "params": {
+                "kernel_shape": [1, 2, 2, 1],
+                "strides": [1, 2, 2, 1],
+                "padding": "VALID",
+                "activation": "linear",
+                "count_include_pad": true
+            }
+        },
+        "pmic/conv2": {
+            "type": "conv",
+            "input": ["pmic/maxpool1"],
+            "output": ["pmic/maxpool2"],
+            "input_shapes": [[-1, 16, 16, 8]],
+            "output_shapes": [[-1, 16, 16, 16]],
+            "original_names": ["c2"],
+            "compilation_params": {},
+            "quantization_params": {},
+            "params": {
+                "kernel_shape": [3, 3, 8, 16],
+                "strides": [1, 1, 1, 1],
+                "dilations": [1, 1, 1, 1],
+                "padding": "SAME_TENSORFLOW",
+                "groups": 1,
+                "layer_disparity": 1,
+                "input_disparity": 1,
+                "batch_norm": false,
+                "elementwise_add": false,
+                "activation": "linear"
+            }
+        },
+        "pmic/maxpool2": {
+            "type": "maxpool",
+            "input": ["pmic/conv2"],
+            "output": ["pmic/fc1"],
+            "input_shapes": [[-1, 16, 16, 16]],
+            "output_shapes": [[-1, 8, 8, 16]],
+            "original_names": ["p2", "f"],
+            "compilation_params": {},
+            "quantization_params": {},
+            "params": {
+                "kernel_shape": [1, 2, 2, 1],
+                "strides": [1, 2, 2, 1],
+                "padding": "VALID",
+                "activation": "linear",
+                "count_include_pad": true
+            }
+        },
+        "pmic/fc1": {
+            "type": "dense",
+            "input": ["pmic/maxpool2"],
+            "output": ["pmic/fc2"],
+            "input_shapes": [[-1, 8, 8, 16]],
+            "output_shapes": [[-1, 1, 1, 16]],
+            "original_names": ["h1mm", "h1"],
+            "compilation_params": {},
+            "quantization_params": {},
+            "params": {
+                "kernel_shape": [1024, 16],
+                "batch_norm": false,
+                "activation": "linear"
+            }
+        },
+        "pmic/fc2": {
+            "type": "dense",
+            "input": ["pmic/fc1"],
+            "output": ["pmic/output_layer1"],
+            "input_shapes": [[-1, 1, 1, 16]],
+            "output_shapes": [[-1, 1, 1, 1]],
+            "original_names": ["h4mm", "h4", "pmic_score"],
+            "compilation_params": {},
+            "quantization_params": {},
+            "params": {
+                "kernel_shape": [16, 1],
+                "batch_norm": false,
+                "activation": "linear",
+                "should_squeeze_kernel": true
+            }
+        },
+        "pmic/output_layer1": {
+            "type": "output_layer",
+            "input": ["pmic/fc2"],
+            "output": [],
+            "input_shapes": [[-1, 1, 1, 1]],
+            "output_shapes": [[-1, 1, 1, 1]],
+            "original_names": ["pmic_score"],
+            "compilation_params": {},
+            "quantization_params": {},
+            "transposed": false,
+            "engine": "nn_core",
+            "io_type": "standard"
+        }
+    }
+}

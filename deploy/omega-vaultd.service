@@ -1,0 +1,38 @@
+# omega-vaultd — master seeds, OTP XOR, WC-MAC, Shamir shares, pad shredding.
+# Layer 2: dedicated UID, mlockall'd memory, seccomp-ish hardening, 4-core pin.
+[Unit]
+Description=PI5-OMEGA-VAULT: master key vault daemon
+After=network.target
+Requires=omega-entropyd.service
+# tamperd must be up first so the kill-switch can fire on breach:
+Before=omega-tamperd.service
+
+[Service]
+Type=simple
+User=omegavault
+Group=omegavault
+ExecStart=/usr/local/bin/omega-vaultd
+# --- Layer 2 hardening ---------------------------------------------------
+# The critical one: lets mlockall(MCL_CURRENT|MCL_FUTURE) succeed so the
+# master seeds + Shamir shares never page to swap/disk.
+LimitMEMLOCK=infinity
+LimitNOFILE=1024
+NoNewPrivileges=yes
+MemoryDenyWriteExecute=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+# CPU affinity: pin to all 4 Cortex-A76 cores (0-3).
+CPUAffinity=0 1 2 3
+# --- End Layer 2 ----------------------------------------------------------
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

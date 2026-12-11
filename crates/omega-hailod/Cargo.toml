@@ -1,0 +1,18 @@
+[package]
+name = "omega-hailod"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+name = "omega_hailod"
+path = "src/lib.rs"
+
+[[bin]]
+name = "omega-hailod"
+path = "src/main.rs"
+
+[dependencies]
+omega-proto = { path = "../omega-proto" }
+sha3 = "0.10"
+digest = "0.10"
+rand = "0.8"

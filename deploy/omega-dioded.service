@@ -1,0 +1,30 @@
+# omega-dioded — one-way optical diode framing on GPIO 14 TX (air gap).
+# Layer 0: unidirectional optical link; RXD is physically disconnected.
+[Unit]
+Description=PI5-OMEGA-VAULT: unidirectional optical diode daemon
+After=omega-entropyd.service
+Requires=omega-entropyd.service
+
+[Service]
+Type=simple
+User=omegavault
+Group=omegavault
+ExecStart=/usr/local/bin/omega-dioded
+# --- Layer 2 hardening ---------------------------------------------------
+LimitMEMLOCK=infinity
+NoNewPrivileges=yes
+MemoryDenyWriteExecute=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ProtectKernelTunables=yes
+PrivateTmp=yes
+# GPIO 14 (TX LED) via sysfs gpiochip; the daemon opens
+# /sys/class/gpio/gpio14/value. PrivateDevices kept on so the GPIO chip is
+# visible; no other device is needed.
+CPUAffinity=0 1 2 3
+# --- End Layer 2 ----------------------------------------------------------
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

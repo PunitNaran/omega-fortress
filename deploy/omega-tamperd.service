@@ -1,0 +1,33 @@
+# omega-tamperd — 4-channel physical tamper quorum + kill-switch.
+# Layer 0: SCHED_FIFO real-time kill path, BLKDISCARD on the detached LUKS2
+# header partition. Must be the FIRST daemon up (it can SIGKILL the rest).
+[Unit]
+Description=PI5-OMEGA-VAULT: physical tamper watchdog (kill-switch)
+# tamperd starts before everything else it can kill:
+Before=omega-vaultd.service omega-authd.service omega-hailod.service omega-dioded.service
+
+[Service]
+Type=simple
+User=root
+Group=root
+# root: the kill path must be able to SIGKILL the omeagavault-owned daemons
+# and issue the BLKDISCARD ioctl on the detached LUKS2 header partition.
+ExecStart=/usr/local/bin/omega-tamperd
+# --- Layer 2 hardening ---------------------------------------------------
+LimitMEMLOCK=infinity
+NoNewPrivileges=no   # root, and it must signal other UIDs — keep privilege
+MemoryDenyWriteExecute=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ProtectKernelTunables=yes
+PrivateTmp=yes
+# Real-time scheduling so the <5 ms kill budget is met (SCHED_FIFO 99 is
+# set in-process via libc sched_setscheduler; this line is the fallback).
+Nice=-20
+CPUAffinity=0 1 2 3
+# --- End Layer 2 ----------------------------------------------------------
+Restart=always
+RestartSec=0
+
+[Install]
+WantedBy=multi-user.target

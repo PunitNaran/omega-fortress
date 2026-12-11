@@ -1,0 +1,16 @@
+[package]
+name = "omega-dioded"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+name = "omega_dioded"
+path = "src/lib.rs"
+
+[[bin]]
+name = "omega-dioded"
+path = "src/main.rs"
+
+[dependencies]
+omega-proto = { path = "../omega-proto" }
+rand = "0.8"

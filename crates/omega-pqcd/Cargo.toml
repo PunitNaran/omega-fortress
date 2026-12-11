@@ -1,0 +1,23 @@
+[package]
+name = "omega-pqcd"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+aes-gcm = "0.10"
+chacha20poly1305 = "0.10"
+blake3 = "1"
+digest = "0.10"
+generic-array = "0.14"
+hmac = "0.12"
+omega-proto = { path = "../omega-proto" }
+rand = "0.8"
+rand_core = "0.10"
+sha2 = "0.10"
+sha3 = "0.10"
+signature = "2"
+slh-dsa = "0.2.0"
+x25519-dalek = { version = "3.0.0", features = ["static_secrets", "getrandom"] }
+# v2.0 PQC alignment: X25519 + FrodoKEM-1344 + HQC-256.
+oqs = { version = "0.11", features = ["frodokem", "hqc", "falcon"] }
+zeroize = "1"

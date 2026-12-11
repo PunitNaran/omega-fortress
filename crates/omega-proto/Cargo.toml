@@ -1,0 +1,8 @@
+[package]
+name = "omega-proto"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+sha3 = "0.10"
+libc = "0.2"

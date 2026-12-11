@@ -1,0 +1,16 @@
+[package]
+name = "omega-tamperd"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+name = "omega_tamperd"
+path = "src/lib.rs"
+
+[[bin]]
+name = "omega-tamperd"
+path = "src/main.rs"
+
+[dependencies]
+omega-proto = { path = "../omega-proto" }
+rand = "0.8"

@@ -1,0 +1,8 @@
+[package]
+name = "omega-vaultd"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+omega-proto = { path = "../omega-proto" }
+rand = "0.8"

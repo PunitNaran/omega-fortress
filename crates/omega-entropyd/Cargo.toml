@@ -1,0 +1,9 @@
+[package]
+name = "omega-entropyd"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+omega-proto = { path = "../omega-proto" }
+sha3 = "0.10"
+digest = "0.10"

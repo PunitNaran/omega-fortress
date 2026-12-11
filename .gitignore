@@ -1,0 +1,30 @@
+# Build artifacts
+target/
+**/*.rs.bk
+
+# Python venvs (huge, reproducible)
+.venv-*/
+__pycache__/
+*.pyc
+
+# Node
+node_modules/
+frontend/out/
+.next/
+
+# Secrets — never commit
+.env
+*.key
+*.pem
+credentials.env
+
+# Build outputs
+crates/*/pkg/
+crates/omega-wasm/pkg/
+Cargo.lock.bak
+
+# Logs
+*.log
+
+# Reproducible build wheels
+*.whl

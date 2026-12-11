@@ -1,0 +1,31 @@
+[package]
+name = "omega-wasm"
+version.workspace = true
+edition.workspace = true
+description = "WASM build target for the OMEGA-FORTRESS frontend enclave (wasm-pack --target web)."
+
+[lib]
+name = "omega_wasm"
+crate-type = ["cdylib", "rlib"]
+
+[package.metadata.wasm-pack.profile.release]
+# ponytail: wasm-opt disabled — its bundled binaryen validator rejects the
+# bulk-memory ops rustc emits; the unoptimized .wasm still validates and runs.
+# Re-enable with `wasm-opt = ["--enable-bulk-memory", "-O"]` on a newer binaryen.
+wasm-opt = false
+
+[dependencies]
+# WASM FFI
+wasm-bindgen = "0.2"
+js-sys = "0.3"
+getrandom = { version = "0.2", features = ["js"] }
+getrandom-wasm = { package = "getrandom", version = "0.4", features = ["wasm_js"] }
+rand = "0.8"
+# Core crypto — pure-Rust only (oqs C deps stay in the native gateway layer)
+# ponytail: FrodoKEM/HQC/SLH-DSA need emscripten for wasm; they run in the
+# native omega-gatewayd daemon, not in the browser bundle.
+omega-proto    = { path = "../omega-proto" }
+omega-vaultd   = { path = "../omega-vaultd" }
+omega-entropyd = { path = "../omega-entropyd" }
+omega-authd    = { path = "../omega-authd" }
+zeroize = "1"

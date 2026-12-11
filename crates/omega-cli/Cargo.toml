@@ -1,0 +1,13 @@
+[package]
+name = "omega-cli"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+omega-proto = { path = "../omega-proto" }
+omega-pqcd = { path = "../omega-pqcd" }
+omega-vaultd = { path = "../omega-vaultd" }
+zeroize = "1"
+rand = "0.8"
+sha3 = "0.10"
+digest = "0.10"

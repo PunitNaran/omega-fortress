@@ -1,0 +1,31 @@
+# omega-hailod — dual Hailo-8 NPU: #1 PMIC DPA autoencoder, #2 DLP/chaff.
+# Layer 3: needs the two Hailo PCIe devices (pinned BDFs) + HEF models.
+[Unit]
+Description=PI5-OMEGA-VAULT: Hailo-8 neural side-channel daemon
+After=omega-entropyd.service
+Requires=omega-entropyd.service
+
+[Service]
+Type=simple
+User=omegavault
+Group=omegavault
+ExecStart=/usr/local/bin/omega-hailod
+# --- Layer 2 hardening ---------------------------------------------------
+LimitMEMLOCK=infinity
+LimitAS=4G
+NoNewPrivileges=yes
+MemoryDenyWriteExecute=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ProtectKernelTunables=yes
+PrivateTmp=yes
+# Hailo PCIe devices (BDF 01:00.0 = NPU#1, 02:00.0 = NPU#2). The daemon
+# opens /dev/hailo0 + /dev/hailo1; keep the default device cgroup so they
+# are visible (do NOT add DeviceAllow= to an empty set).
+CPUAffinity=0 1 2 3
+# --- End Layer 2 ----------------------------------------------------------
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
