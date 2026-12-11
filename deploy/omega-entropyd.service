@@ -17,11 +17,18 @@ ProtectSystem=strict
 ProtectHome=read-only
 ProtectKernelTunables=yes
 PrivateTmp=yes
-PrivateDevices=yes
-# Needs /dev/hwrng, /dev/urandom, /dev/iio:device0, /dev/qrng → do NOT
-# use DeviceAllow=empty; the default device cgroup is kept.
+# PrivateDevices=yes would hide /dev/hwrng + /dev/urandom from the entropy
+# daemon (it needs the real device nodes). Keep the default device cgroup.
+PrivateDevices=no
+DeviceAllow=/dev/hwrng r
+DeviceAllow=/dev/urandom r
+DeviceAllow=/dev/random r
+DeviceAllow=/dev/iio:device0 r
+DeviceAllow=/dev/qrng r
 CPUAffinity=0 1 2 3
 # --- End Layer 2 ----------------------------------------------------------
+RuntimeDirectory=omega
+RuntimeDirectoryMode=0755
 Restart=on-failure
 RestartSec=1
 

@@ -24,6 +24,8 @@ PrivateTmp=yes
 # are visible (do NOT add DeviceAllow= to an empty set).
 CPUAffinity=0 1 2 3
 # --- End Layer 2 ----------------------------------------------------------
+RuntimeDirectory=omega
+RuntimeDirectoryMode=0755
 Restart=on-failure
 RestartSec=3
 

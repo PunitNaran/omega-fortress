@@ -12,10 +12,11 @@ User=root
 Group=root
 # root: the kill path must be able to SIGKILL the omeagavault-owned daemons
 # and issue the BLKDISCARD ioctl on the detached LUKS2 header partition.
+# (systemd does not allow trailing comments on directive values.)
 ExecStart=/usr/local/bin/omega-tamperd
 # --- Layer 2 hardening ---------------------------------------------------
 LimitMEMLOCK=infinity
-NoNewPrivileges=no   # root, and it must signal other UIDs — keep privilege
+NoNewPrivileges=no
 MemoryDenyWriteExecute=yes
 ProtectSystem=strict
 ProtectHome=read-only
@@ -26,6 +27,8 @@ PrivateTmp=yes
 Nice=-20
 CPUAffinity=0 1 2 3
 # --- End Layer 2 ----------------------------------------------------------
+RuntimeDirectory=omega
+RuntimeDirectoryMode=0755
 Restart=always
 RestartSec=0
 

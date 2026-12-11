@@ -23,6 +23,8 @@ PrivateTmp=yes
 # visible; no other device is needed.
 CPUAffinity=0 1 2 3
 # --- End Layer 2 ----------------------------------------------------------
+RuntimeDirectory=omega
+RuntimeDirectoryMode=0755
 Restart=on-failure
 RestartSec=2
 

@@ -4,8 +4,9 @@
 Description=PI5-OMEGA-VAULT: master key vault daemon
 After=network.target
 Requires=omega-entropyd.service
-# tamperd must be up first so the kill-switch can fire on breach:
-Before=omega-tamperd.service
+# tamperd is the kill-switch and must start FIRST — it declares
+# Before=omega-vaultd.service, so vaultd must NOT declare Before=omega-tamperd
+# (that mutual pair is a cyclic transaction systemd rejects).
 
 [Service]
 Type=simple
@@ -31,6 +32,8 @@ LockPersonality=yes
 # CPU affinity: pin to all 4 Cortex-A76 cores (0-3).
 CPUAffinity=0 1 2 3
 # --- End Layer 2 ----------------------------------------------------------
+RuntimeDirectory=omega
+RuntimeDirectoryMode=0755
 Restart=on-failure
 RestartSec=2
 

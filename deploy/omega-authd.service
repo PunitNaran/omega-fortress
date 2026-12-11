@@ -22,6 +22,8 @@ PrivateTmp=yes
 # token is visible, but we do not expose /dev/hwrng here.
 CPUAffinity=0 1 2 3
 # --- End Layer 2 ----------------------------------------------------------
+RuntimeDirectory=omega
+RuntimeDirectoryMode=0755
 Restart=on-failure
 RestartSec=2
 
