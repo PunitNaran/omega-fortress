@@ -1,0 +1,16 @@
+{
+  "name": "omega-wasm",
+  "type": "module",
+  "description": "WASM build target for the OMEGA-FORTRESS frontend enclave (wasm-pack --target web).",
+  "version": "0.1.0",
+  "files": [
+    "omega_wasm_bg.wasm",
+    "omega_wasm.js",
+    "omega_wasm.d.ts"
+  ],
+  "main": "omega_wasm.js",
+  "types": "omega_wasm.d.ts",
+  "sideEffects": [
+    "./snippets/*"
+  ]
+}

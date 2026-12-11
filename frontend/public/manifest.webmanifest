@@ -1,0 +1,13 @@
+{
+  "name": "OMEGA-FORTRESS — Pi 5 Enclave Console",
+  "short_name": "OMEGA",
+  "description": "Post-quantum secure enclave console: PQC tunnel, cold vault, signatures, entropy, hardware telemetry.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0a0b0c",
+  "theme_color": "#0a0b0c",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
