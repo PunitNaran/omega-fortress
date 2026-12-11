@@ -9,7 +9,7 @@ import { enclave } from "@/lib/enclaveClient";
 
 const LINKS = [
   ["/landing", "Home"],
-  ["/", "Entropy"],
+  ["/entropy", "Entropy"],
   ["/passwords", "Passwords"],
   ["/cold-vault", "Cold Vault"],
   ["/pqc-tunnel", "PQC Tunnel"],
