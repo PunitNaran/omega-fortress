@@ -8,7 +8,7 @@ A production-grade cryptographic security system built for Raspberry Pi 5, combi
 
 ## 🎯 What Is This?
 
-OMEGA-FORTRESS is a **10-layer security stack** that transforms a Raspberry Pi 5 into a cryptographic enclave:
+OMEGA-FORTRESS is a **11-layer security stack** that transforms a Raspberry Pi 5 into a cryptographic enclave:
 
 - **Hardware Entropy** — BCM2712 hardware RNG, ARM64 jitter, IIO shot-noise, ANU QRNG → SHA3-512 sponge
 - **Post-Quantum Crypto** — X25519 + FrodoKEM-1344 + HQC-256 triple-hybrid KEM, SLH-DSA-SHAKE-256s signatures

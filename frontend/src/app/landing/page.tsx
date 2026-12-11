@@ -18,7 +18,7 @@ export default function LandingPage() {
           </h1>
           
           <p className="hero-description">
-            A 10-layer security stack combining hardware entropy, post-quantum cryptography, 
+            A 11-layer security stack combining hardware entropy, post-quantum cryptography, 
             and browser-based WASM enclaves. Built for researchers, security professionals, 
             and anyone who needs cryptographic sovereignty.
           </p>
@@ -36,7 +36,7 @@ export default function LandingPage() {
           
           <div className="hero-stats">
             <div className="stat">
-              <span className="stat-value">10</span>
+              <span className="stat-value">11</span>
               <span className="stat-label">Security Layers</span>
             </div>
             <div className="stat">
