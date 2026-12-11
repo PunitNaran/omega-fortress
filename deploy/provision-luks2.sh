@@ -44,13 +44,14 @@ echo "  cipher = $CIPHER  pbkdf2=$PBKDF  hash=$HASH"
 cryptsetup luksFormat \
   --type luks2 \
   --header "$HEADER" \
-  --keyfile "$KEYFILE" \
+  --key-slot 1 \
   --pbkdf "$PBKDF" \
   --hash "$HASH" \
   --cipher "$CIPHER" \
+  --key-file "$KEYFILE" \
   "$DATA"
 
-cryptsetup open --header "$HEADER" --keyfile "$KEYFILE" "$DATA" "$NAME"
+cryptsetup open --header "$HEADER" --key-file "$KEYFILE" "$DATA" "$NAME"
 
 if ! blkid -s TYPE -o value "/dev/mapper/$NAME" 2>/dev/null | grep -qi xfs; then
   mkfs.xfs -f "/dev/mapper/$NAME"

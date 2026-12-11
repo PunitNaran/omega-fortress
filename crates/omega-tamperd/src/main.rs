@@ -70,8 +70,8 @@ fn handle_conn(mut stream: UnixStream) -> std::io::Result<()> {
                     engine = Some(TamperEngine::new(
                         2,
                         Thresholds::default(),
-                        "/dev/nvme3n1p1".into(),
-                        "/dev/nvme3n1p2".into(),
+                        "/dev/nvme1n1p1".into(),
+                        "/dev/nvme1n1p2".into(),
                     ));
                 }
                 let e = engine.as_mut().unwrap();
@@ -108,10 +108,10 @@ fn handle_conn(mut stream: UnixStream) -> std::io::Result<()> {
                     Action::Sigkill { daemon: "omega-hailod" },
                     Action::Sigkill { daemon: "omega-dioded" },
                     Action::Blkdiscard {
-                        path: "/dev/nvme3n1p1".into(),
+                        path: "/dev/nvme1n1p1".into(),
                     },
                     Action::Wipe {
-                        path: "/dev/nvme3n1p2".into(),
+                        path: "/dev/nvme1n1p2".into(),
                     },
                 ];
                 let mut p = vec![plan.len() as u8];
