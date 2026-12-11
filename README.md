@@ -1,254 +1,249 @@
-# OMEGA-FORTRESS
+<div align="center">
 
-**Pi 5 Cryptographic Enclave — 10-Layer Post-Quantum Security Stack**
+# OMEGA·FORTRESS
 
-A production-grade cryptographic security system built for Raspberry Pi 5, combining hardware entropy, post-quantum cryptography, and browser-based WASM enclaves. Designed for researchers, security professionals, and privacy advocates who need cryptographic sovereignty.
+**A Raspberry Pi 5 cryptographic enclave — 11 layers of post-quantum, hardware-rooted security with a browser WASM workbench.**
 
----
+[![Rust](https://img.shields.io/badge/rust-1.96%2B-orange?logo=rust)](https://www.rust-lang.org)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+[![Tests](https://img.shields.io/badge/unit_tests-87-brightgreen)](#-testing)
+[![Pi 5](https://img.shields.io/badge/target-Raspberry_Pi_5-c51a4a?logo=raspberrypi)](https://www.raspberrypi.com/products/raspberry-pi-5/)
 
-## 🎯 What Is This?
+*Entropy from silicon. Keys that survive quantum computers. A vault that destroys itself if opened by force.*
 
-OMEGA-FORTRESS is a **11-layer security stack** that transforms a Raspberry Pi 5 into a cryptographic enclave:
-
-- **Hardware Entropy** — BCM2712 hardware RNG, ARM64 jitter, IIO shot-noise, ANU QRNG → SHA3-512 sponge
-- **Post-Quantum Crypto** — X25519 + FrodoKEM-1344 + HQC-256 triple-hybrid KEM, SLH-DSA-SHAKE-256s signatures
-- **Browser Enclave** — WebAssembly crypto runs entirely in-browser, zeroized on route leave
-- **Cold Vault** — One-time pad, Shamir 3-of-5 secret sharing, LUKS2 detached-header containers
-- **Side-Channel Defense** — mlockall pinning, Hailo-8 DFC accelerator, GPIO one-way diode, Blkdiscard kill-plan
-
-**Use it for:** Cryptographic research, security audits, education, or building sovereign infrastructure.
+</div>
 
 ---
 
-## 🚀 Quick Start
+## What is this?
 
-### Prerequisites
+OMEGA·FORTRESS turns a Raspberry Pi 5 into a **physical cryptographic enclave**: eight privilege-separated Rust daemons hardened with systemd sandboxing, a 5-source hardware entropy pool, post-quantum key encapsulation, and an at-rest vault whose LUKS2 key header lives on a separate partition that a tamper event destroys in milliseconds.
 
-- Raspberry Pi 5 (8GB+ recommended)
-- Rust 1.96+ and Cargo
-- Node.js 22+ and npm
-- wasm-pack 0.14+
-- Python 3.11+ with `uv`
+The same crypto runs **entirely in your browser** as WebAssembly — the console works standalone with zero backend, or connects to a Pi 5 enclave for hardware entropy and hardware-backed keys.
 
-### Build from Source
+No cloud. No third-party trust. No single mathematical assumption your security depends on.
+
+## Features
+
+- **11-layer defense stack** — physical tamper detection (L0) through Shamir secret sharing (L10), each layer independently verifiable
+- **5-source entropy** — BCM2712 hardware TRNG ⊕ OS urandom ⊕ ARM64 clock jitter ⊕ IIO shot-noise ⊕ QRNG, mixed through a SHA3-512 sponge with a CHSH/BB84 QBER quantum gate
+- **Triple-hybrid PQC KEM** — X25519 + FrodoKEM-1344 + HQC-256: an attacker must break three unrelated mathematical families (elliptic curves, unstructured lattices, error-correcting codes) simultaneously
+- **Post-quantum signatures** — SLH-DSA-SHAKE-256s (FIPS 205, hash-based) and single-use Lamport one-time signatures
+- **Dual-primitive hashing** — SHA3-512 ⊕ BLAKE3-512 everywhere a single hash would do; collision resistance survives a breakthrough in either
+- **Unconditional MACs** — Wegman–Carter over GF(2²⁵⁶) with information-theoretic 2⁻²⁵⁶ forgery bounds
+- **Cold vault** — one-time pad (perfect secrecy), Shamir 3-of-5 threshold sharing, multipass shred with fsync
+- **LUKS2 detached-header at-rest** — the key header sits on its own partition; a confirmed tamper fires `BLKDISCARD` on the header only, making 238 GB of data unrecoverable without wearing the flash
+- **Physical tamper quorum** — 4 GPIO channels (case-open, Hall, break-beam, sound) with a 2-of-4 threshold and a <5 ms kill-plan (SIGKILL daemons → discard header)
+- **Memory hardening** — every daemon `mlockall()`s its keys, runs as a dedicated UID under seccomp/`NoNewPrivileges`/`MemoryDenyWriteExecute`, and zeroizes heap buffers on drop
+- **Browser enclave** — the full crypto surface compiles to WASM; secrets zeroize on route leave; strict CSP (`script-src 'self' 'wasm-unsafe-eval'`)
+- **9-page interactive console** — entropy lab, password/KDF workbench, cold vault, PQC tunnel, signature lab, ratchet comms, time-capsule VDF, ZK quorum prover, live Pi 5 hardware telemetry
+
+## Architecture
+
+```
+                    ┌─────────────────────────────────────────┐
+                    │   Browser (WASM enclave, standalone)    │
+                    │   9-page console · WebWorkers · zeroize │
+                    └───────────────────┬─────────────────────┘
+                                        │ HTTPS/WS (tailscale0:8443)
+                    ┌───────────────────▼─────────────────────┐
+                    │        omega-gatewayd (L8)              │
+                    │   capability tokens · UDS frame bridge  │
+                    └──┬────────┬────────┬────────┬───────────┘
+                       │        │        │        │   Wegman-Carter
+                       ▼        ▼        ▼        ▼   authenticated UDS
+              ┌──────────┐ ┌────────┐ ┌────────┐ ┌─────────┐
+              │entropyd  │ │ authd  │ │ pqcd   │ │ vault   │   8 privilege-
+              │ L1/L4    │ │ L2/L6  │ │ L5/L8  │ │ ops L3  │   separated
+              └──────────┘ └────────┘ └────────┘ │ daemons │   systemd
+              ┌──────────┐ ┌────────┐ └────────┘ └─────────┘   sandboxing
+              │ hailod   │ │dioded  │        ▲
+              │ L3 NPU   │ │ L0 TX  │        │ GPIO quorum, 2-of-4
+              └──────────┘ └────────┘ ┌──────┴──────┐
+                                      │  tamperd    │──► BLKDISCARD
+                                      │  L0 kill    │    LUKS header
+                                      └─────────────┘
+```
+
+### The 11 layers
+
+| Layer | Domain | Primitive(s) | Guarantee |
+|-------|--------|--------------|-----------|
+| **L0** | Physical perimeter | GPIO tamper quorum, optical diode, Faraday enclosure | Physical causality; <5 ms header wipe |
+| **L1** | Silicon & immutable OS | BCM2712 TRNG, signed boot, read-only root | No persistent malware |
+| **L2** | Memory & sandboxing | `mlockall`, `Zeroizing<Box<T>>`, seccomp, per-UID | Keys never swap, zeroed on drop |
+| **L3** | Side-channel defense | Hailo-8 NPU monitoring, constant-time ops, chaff | DPA/glitch detection |
+| **L4** | True entropy | 5-source XOR → SHA3-512 sponge, CHSH/BB84 QBER gate | Information-theoretic unpredictability |
+| **L5** | Hashing | SHA3-512 ⊕ BLAKE3-512 dual digest | Multi-foundation collision resistance |
+| **L6** | Passwords & KDF | Argon2id → scrypt → HMAC-SHA3-512 pepper cascade | Zero-knowledge, hardware-bound |
+| **L7** | PQC signatures | SLH-DSA-SHAKE-256s, Lamport OTS | Hash-based, quantum-safe |
+| **L8** | Key exchange | X25519 + FrodoKEM-1344 + HQC-256 triple hybrid | Three unrelated math families |
+| **L9** | At-rest & time-lock | OTP, Shamir K-of-N, LUKS2 detached header, VDF | Perfect secrecy; tamper-destroyed keys |
+| **L10** | Custody & ZK | GF(2²⁵⁶) Wegman–Carter MAC, Shamir, ZK quorum | 2⁻²⁵⁶ forgery; K−1 shares leak 0 bits |
+
+### The 12 crates
+
+| Crate | Layer | Role |
+|-------|-------|------|
+| **omega-proto** | — | OMG2 wire protocol: authenticated UDS frames, WC'86 ring MAC |
+| **omega-entropyd** | L1/L4 | 5-source entropy pool, SHA3-512 sponge, CHSH/BB84 gate |
+| **omega-authd** | L2/L6 | Cascaded KDF (Argon2id → scrypt → HMAC-SHA3-512), FIDO2/WebAuthn |
+| **omega-vaultd** | L3/L9/L10 | Vault library: OTP XOR, Shamir split/recover, multipass shred¹ |
+| **omega-pqcd** | L5/L7/L8 | FrodoKEM + HQC + X25519 KEM, SLH-DSA, Lamport, XChaCha cascade |
+| **omega-gatewayd** | L8 | HTTP/WS + UDS frontend, capability tokens (15-min TTL) |
+| **omega-hailod** | L3 | Hailo-8 DFC side-channel monitoring daemon |
+| **omega-dioded** | L0 | Unidirectional optical data diode (TX-only, GPIO 14) |
+| **omega-tamperd** | L0 | GPIO tamper quorum, BLKDISCARD kill-plan (first daemon up) |
+| **omega-cli** | — | Operator tool: `status` · `encrypt` · `decrypt` · `mac` · `shamir` · `otp` · `recover` · `verify` |
+| **omega-wasm** | — | Browser enclave: the full crypto surface compiled to WebAssembly |
+| **omega-ffi** | — | FFI bindings for embedding the primitives |
+
+> ¹ `omega-vaultd`'s primitives are linked into `omega-gatewayd` and exercised in-process; the standalone vaultd daemon unit is a scaffold awaiting its UDS service loop.
+
+## Quick start
+
+### Standalone (browser only, no hardware)
 
 ```bash
-# Clone the repository
 git clone https://github.com/PunitNaran/omega-fortress.git
 cd omega-fortress
+make wasm        # compile the Rust crypto to WASM
+make web-dev     # serve the console at http://localhost:3000
+```
 
-# Build WASM bundle (browser enclave)
-make wasm
+Every crypto operation runs locally in a WebWorker. Nothing leaves the machine.
 
-# Build frontend (Next.js static export)
-make web-build
+### Pi 5 enclave (full hardware stack)
 
-# Build Rust crates (CLI + daemons)
+```bash
+# Build everything (Rust daemons + CLI + WASM console)
 cargo build --release --workspace
+make wasm && make web-build
+
+# Deploy units + binaries + frontend to the Pi (run as root on the Pi)
+sudo bash deploy/install.sh
+scp -r frontend/out/ dietpi@<pi>:/var/www/omegavault/
+
+# Start in dependency order (tamperd first — it holds the kill switch)
+sudo systemctl start omega-tamperd omega-entropyd omega-authd \
+                    omega-hailod omega-dioded omega-gatewayd
 ```
 
-### Deploy to Pi 5
+### At-rest encryption (LUKS2 detached header)
 
 ```bash
-# Copy frontend to Pi 5
-scp -r frontend/out/ dietpi@YOUR_PI_IP:/var/www/omegavault/
-
-# Copy CLI + daemons
-scp target/release/omega-cli target/release/omega-*-d dietpi@YOUR_PI_IP:/usr/local/bin/
-
-# Start daemons
-ssh dietpi@YOUR_PI_IP
-sudo systemctl start omega-entropyd omega-authd omega-vaultd
+sudo LUKS_DATA_DEV=/dev/nvme1n1p2 \
+     LUKS_HEADER_DEV=/dev/nvme1n1p1 \
+     bash deploy/provision-luks2.sh
 ```
 
-### Access the Console
+The key header lands on its own 32 MB partition. On a confirmed tamper, `omega-tamperd` discards **only the header** — the data partition is left intact but cryptographically unreachable, so the wipe is instant and doesn't wear the flash.
 
-Open `http://YOUR_PI_IP/` in your browser. The console provides:
-
-- **Entropy** — Draw randomness, verify Shannon entropy, test CHSH/Bell inequalities
-- **PQC Tunnel** — Post-quantum key exchange and encrypted messaging
-- **Cold Vault** — Encrypt, split, and seal secrets
-- **Signatures** — SLH-DSA signing and verification
-- **ZK Proofs** — Zero-knowledge proof generation
-- **Time Capsule** — Time-locked encryption
-- **Ratchet Comms** — Double-ratchet messaging protocol
-
----
-
-## 📚 Documentation
-
-- **[TECH_STACK.md](TECH_STACK.md)** — Complete version-pinned inventory of every dependency
-- **[deploy/](deploy/)** — systemd services, nginx config, LUKS provisioning scripts
-- **[crates/](crates/)** — 12 Rust crates (see below)
-
----
-
-## 🏗️ Architecture
-
-### 12 Rust Crates
-
-| Crate | Role | Key Features |
-|-------|------|--------------|
-| **omega-proto** | Wire protocol | OMG2 UDS frame, WC'86 ring MAC |
-| **omega-entropyd** | L1 — Entropy | 5-source pool, SHA3-512 sponge, CHSH/BB84 gate |
-| **omega-authd** | L2 — Auth | Argon2id → scrypt → HMAC-SHA3-512 cascade, FIDO2 |
-| **omega-vaultd** | L3 — Vault | One-time pad, Shamir 3-of-5, multipass shred |
-| **omega-pqcd** | L4-L7 — PQC | X25519+FrodoKEM+HQC KEM, SLH-DSA signatures |
-| **omega-gatewayd** | L8 — Gateway | UDS/HTTPS frontend, capability tokens |
-| **omega-hailod** | L9 — Hailo | Hailo-8 DFC accelerator integration |
-| **omega-tamperd** | L10 — Tamper | GPIO monitoring, Blkdiscard kill-plan |
-| **omega-cli** | CLI | Command-line interface for all operations |
-| **omega-wasm** | WASM | Browser enclave (WebAssembly) |
-| **omega-ffi** | FFI | Foreign function interface bindings |
-
-### Security Layers
-
-```
-L1  Entropy      Hardware RNG + jitter + QRNG → SHA3-512
-L2  Auth         Argon2id → scrypt → HMAC-SHA3-512 cascade
-L3  Vault        One-time pad + Shamir 3-of-5 + LUKS2
-L4  KEM          X25519 + FrodoKEM-1344 + HQC-256 (triple-hybrid)
-L5  Signatures   SLH-DSA-SHAKE-256s (hash-based, quantum-safe)
-L6  AEAD         XChaCha20-Poly1305 → AES-256-GCM cascade
-L7  Ratchet      Double-ratchet messaging protocol
-L8  Gateway      UDS/HTTPS + capability tokens (15-min TTL)
-L9  Accelerator  Hailo-8 DFC for constant-time ops
-L10 Tamper       GPIO monitoring + Blkdiscard kill-plan
-```
-
----
-
-## 🧪 Testing
-
-### Run Known-Answer Tests (KAT)
+### Verify the stack
 
 ```bash
-# Rust workspace tests
-make test-rust
-
-# Go cgo tests (iceoryx2bridge converter vault)
-make test-go
+omega-cli verify    # one-shot self-check of every primitive
+omega-cli recover   # Shamir-recover a master, then KEM+AEAD-encrypt with it
 ```
 
-### Cross-Language KAT Vectors
+## Console
+
+Twelve pages, all running the WASM enclave locally:
+
+| Route | What it does |
+|-------|--------------|
+| `/landing` | Project overview + live entropy preview |
+| `/entropy` | 5-source draws, Shannon bits/byte meter, CHSH/BB84 simulator |
+| `/passwords` | Quantum-seeded Diceware, 3-stage KDF workbench, OPAQUE aPAKE |
+| `/cold-vault` | OTP encrypt, Shamir 3-of-5 split with QR shares, stego wrapper |
+| `/pqc-tunnel` | Triple-hybrid KEM keypairs, cascade file encryptor |
+| `/signatures` | SLH-DSA + Lamport generator/verifier, dual-digest hasher |
+| `/ratchet-comms` | PQ-MLS group channel with per-message ratcheting |
+| `/time-capsule` | Wesolowski VDF dead-man's switch |
+| `/zk-proofs` | ZK custodian-membership prover |
+| `/pi5-hardware` | Live NPU/GPIO/diode telemetry over WebSocket |
+| `/settings` | Gateway connection + enclave mode |
+
+## Configuration
+
+Copy `.env.example` and override only what you need — **every variable is optional**. Empty means standalone WASM mode (default):
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `NEXT_PUBLIC_PI5_GATEWAY_URL` | *(empty)* | Gateway URL; empty = standalone browser crypto |
+| `OMEGA_GW_ADDR` | `127.0.0.1:8443` | Gateway bind address (use `tailscale0:8443` in prod) |
+| `RUST_LOG` | `omega_gatewayd=info` | Gateway log filter |
+| `HAILO_DFC_PATH` | *(empty)* | Hailo-8 `.hef` model path |
+| `OMEGA_DIODE_GPIO` | `14` | One-way diode GPIO line |
+| `OMEGA_KILL_BLKDEV` | *(empty)* | Block device for the tamper kill-plan |
+| `LUKS2_HEADER_PATH` | *(empty)* | Detached LUKS2 header location |
+| `VITE_ANU_QRNG_API_KEY` | *(empty)* | ANU quantum RNG (optional 5th source) |
+
+## Testing
 
 ```bash
-# Generate WC'86 MAC test vectors (Python reference)
-python3 tools/wc_ref.py
+make test-rust    # 87 unit tests: KAT vectors, protocol round-trips, tamper logic
+make test-go      # Go cgo cross-language KAT vectors
+python3 tools/wc_ref.py   # regenerate Wegman-Carter reference vectors
 ```
 
----
+CI (`.github/workflows/deploy-pages.yml`) runs the Rust + Go KAT suites and deploys the WASM console to GitHub Pages.
 
-## 🔧 Configuration
+## Hardware requirements
 
-Copy `.env.example` to `.env` and configure:
+| Component | Status | Notes |
+|-----------|--------|-------|
+| Raspberry Pi 5 (8 GB) | ✅ required | BCM2712 TRNG, RP1 GPIO |
+| NVMe HAT + drive | ✅ recommended | LUKS2 vault target (238 GB provisioned) |
+| Hailo-8 M.2 accelerator | ⬜ optional | Side-channel monitoring (L3) |
+| USB QRNG (e.g. QRNG-RN02) | ⬜ optional | 5th entropy source — hot-plug, auto-detected |
+| Tamper sensors (LDR/button/4N35/LM393 via Teensy 3.6) | ⬜ optional | GPIO 17/18/22/23 quorum — see wiring guide below |
 
-```bash
-cp .env.example .env
-# Edit .env with your settings
-```
+The tamper front-end is a breadboard build (Teensy 3.6 ADC → 4 digital lines → Pi GPIO); full schematic, parts list, Arduino sketch and step-by-step assembly are in [`docs/omega-l0-wiring.pdf`](docs/omega-l0-wiring.pdf).
 
-Key settings:
-- `OMEGA_GATEWAY_PORT` — Gateway listen port (default: 8443)
-- `OMEGA_ENTROPY_BYTES` — Default entropy draw size (default: 32)
-- `OMEGA_VAULT_PATH` — Vault storage directory
-- `OMEGA_TAMPER_GPIO` — Tamper detection GPIO pin
+## Security model
 
----
+- **Zero single-point-of-failure crypto.** Every interactive layer pairs independent mathematical families; a breakthrough in one leaves the rest standing.
+- **No persistent master key.** Volatile RAM pinning is the root of trust; power-off leaves nothing to extract.
+- **Tamper = key destruction, not data shredding.** The detached header makes the wipe instant, complete, and flash-friendly.
+- **Audit-ready.** Every primitive has known-answer tests; every layer is inspectable source. This is a *research and education* implementation — it has not been audited by a third party, and the WASM console makes no claim of side-channel resistance in a hostile browser.
 
-## 🚀 Deployment
+## Project status
 
-### systemd Services
+| Area | State |
+|------|-------|
+| 12-crate Rust workspace, 87 unit tests | ✅ |
+| 6 daemons + gateway live on Pi 5 (hardened systemd) | ✅ |
+| LUKS2 detached-header vault provisioned (238 GB) | ✅ |
+| WASM console, 12 pages, standalone mode | ✅ |
+| Tamper GPIO quorum + BLKDISCARD kill-plan | ✅ code, ⬜ sensors not yet wired |
+| QRNG / IIO shot-noise entropy sources | ⬜ hardware pending (code paths live, degrade gracefully) |
+| Standalone vaultd daemon (UDS service loop) | ⬜ scaffold — primitives already served in-process by gatewayd |
 
-```bash
-# Install services
-sudo cp deploy/omega-*.service /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable omega-entropyd omega-authd omega-vaultd
-sudo systemctl start omega-entropyd omega-authd omega-vaultd
-```
+## Contributing
 
-### nginx Reverse Proxy
+1. Fork and create a branch (`git checkout -b feature/my-feature`)
+2. **Every cryptographic change must ship a known-answer test** — no exceptions
+3. Keep layers independent: a change in one layer must not weaken an adjacent one
+4. Open a PR against `main`
 
-```bash
-# Copy nginx config
-sudo cp deploy/nginx.conf /etc/nginx/sites-available/omegavault
-sudo ln -s /etc/nginx/sites-available/omegavault /etc/nginx/sites-enabled/
-sudo nginx -t && sudo systemctl reload nginx
-```
+## License
 
-### LUKS2 Detached Header
+MIT — see [LICENSE](LICENSE).
 
-```bash
-# Provision LUKS2 container
-sudo bash deploy/provision-luks2.sh /dev/sda1 /path/to/header.img
-```
+## Acknowledgments
 
----
-
-## 📖 Use Cases
-
-### For Students & Researchers
-- Learn cryptographic primitives in a controlled environment
-- Experiment with post-quantum algorithms
-- Verify randomness quality with CHSH/Bell tests
-- No cloud dependencies — everything runs locally
-
-### For Security Professionals
-- Audit-ready implementation of NIST PQC standards
-- Hardware-backed key storage for high-value targets
-- Side-channel defenses (constant-time ops, memory pinning)
-- Full audit trail of all cryptographic operations
-
-### For Educators
-- Demonstrate real cryptographic systems to students
-- Every layer is inspectable and documented
-- Interactive web console for hands-on learning
-- Cross-language KAT vectors for verification
-
-### For Privacy Advocates
-- Cryptographic sovereignty — run your own infrastructure
-- No third-party trust required
-- One-time pad encryption for maximum security
-- Shamir secret sharing for distributed trust
+- **NIST** — FIPS 203/204/205/206 post-quantum standards
+- **Raspberry Pi** — BCM2712 TRNG and RP1 GPIO specifications
+- **Hailo** — DFC toolchain for the Hailo-8 accelerator
+- **ANU** — quantum random number generator service
 
 ---
 
-## 🤝 Contributing
+<div align="center">
 
-Contributions welcome! Please:
+**Built for the cryptographic-sovereignty community.**
 
-1. Fork the repository
-2. Create a feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit your changes (`git commit -m 'Add amazing feature'`)
-4. Push to the branch (`git push origin feature/amazing-feature`)
-5. Open a Pull Request
+*If your threat model includes a quantum computer with a subpoena, this is for you.*
 
-**Note:** All cryptographic code must include known-answer tests (KAT vectors).
-
----
-
-## 📄 License
-
-MIT License — see [LICENSE](LICENSE) file for details.
-
----
-
-## 🙏 Acknowledgments
-
-- **NIST** — Post-quantum cryptography standards (FrodoKEM, HQC, SLH-DSA)
-- **Hailo** — DFC accelerator SDK for constant-time operations
-- **ANU** — Quantum Random Number Generator service
-- **Raspberry Pi** — Hardware RNG and BCM2712 specifications
-
----
-
-## 🔗 Links
-
-- **GitHub:** https://github.com/PunitNaran/omega-fortress
-- **Live Demo:** http://YOUR_PI_IP/ (requires tailnet access)
-- **Documentation:** [TECH_STACK.md](TECH_STACK.md)
-
----
-
-**Built with ❤️ for the cryptographic sovereignty community.**
+</div>
