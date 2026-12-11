@@ -24,10 +24,12 @@ const LINKS = [
 export default function Nav() {
   const p = usePathname();
   const [secs, setSecs] = useState(0);
+  const [open, setOpen] = useState(false);
   useEffect(() => {
     const t = setInterval(() => setSecs((s) => s + 1), 1000);
     return () => clearInterval(t);
   }, []);
+  useEffect(() => setOpen(false), [p]); // close the mobile menu on navigation
   const mm = String(Math.floor(secs / 60)).padStart(2, "0");
   const ss = String(secs % 60).padStart(2, "0");
 
@@ -50,7 +52,15 @@ export default function Nav() {
         <Icon name="power" size={15} />
         Zeroize RAM
       </button>
-      <div className="links">
+      <button
+        className="btn menu-btn"
+        onClick={() => setOpen(!open)}
+        aria-label={open ? "Close menu" : "Open menu"}
+        aria-expanded={open}
+      >
+        <Icon name={open ? "close" : "menu"} size={18} />
+      </button>
+      <div className={"links" + (open ? " open" : "")}>
         {LINKS.map(([href, label]) => (
           <Link key={href} href={href} className={p === href ? "active" : ""}>
             {label}

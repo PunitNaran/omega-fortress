@@ -4,7 +4,7 @@
 type IconName =
   | "bolt" | "lock" | "key" | "box" | "link" | "signal" | "radio"
   | "pen" | "shield" | "alert" | "download" | "flame" | "chip"
-  | "activity" | "thermo" | "copy" | "power";
+  | "activity" | "thermo" | "copy" | "power" | "menu" | "close";
 
 const PATHS: Record<IconName, React.ReactNode> = {
   bolt: <path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z" />,
@@ -24,6 +24,8 @@ const PATHS: Record<IconName, React.ReactNode> = {
   thermo: <path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z" />,
   copy: (<><rect x="9" y="9" width="13" height="13" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></>),
   power: (<><path d="M12 2v10" /><path d="M18.4 6.6a9 9 0 1 1-12.8 0" /></>),
+  menu: <path d="M4 6h16M4 12h16M4 18h16" />,
+  close: <path d="M18 6 6 18M6 6l12 12" />,
 };
 
 export default function Icon({
