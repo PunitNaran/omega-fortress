@@ -147,9 +147,10 @@ nav.top .brand{display:inline-flex;align-items:center;gap:.5rem;font-weight:700;
   letter-spacing:.03em;font-size:.9rem;color:var(--tx)}
 nav.top .brand .ic{color:var(--acc)}
 nav.top .brand span{color:var(--acc)}
-nav.top .links{display:flex;gap:.15rem;margin-left:auto;flex-wrap:wrap}
+nav.top .links{display:flex;gap:.15rem;margin-left:auto;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+nav.top .links::-webkit-scrollbar{display:none}
 nav.top .links a{position:relative;padding:.4rem .65rem;border-radius:7px;font-size:.8rem;
-  color:var(--dim);font-weight:500;transition:color .15s ease,background-color .15s ease}
+  color:var(--dim);font-weight:500;transition:color .15s ease,background-color .15s ease;white-space:nowrap}
 nav.top .links a:hover{color:var(--tx);background:var(--bg)}
 nav.top .links a.active{color:var(--tx)}
 nav.top .links a.active::after{content:"";position:absolute;left:.65rem;right:.65rem;bottom:.15rem;
