@@ -176,7 +176,7 @@ pub extern "C" fn omega_ffi_cascade_decrypt(
     }
 }
 
-// ---- Layer 8: triple-hybrid PQC KEM (X25519 + FrodoKEM-1344 + HQC-256) ------
+// ---- Layer 8: triple-hybrid PQC KEM (X25519 + ML-KEM-1024 + HQC-256) ------
 
 /// `kem_wire(recipient_keys_bytes) -> sender_output_wire` (what is transmitted).
 ///
@@ -189,10 +189,13 @@ pub extern "C" fn omega_ffi_kem_wire(
 ) -> omega_blob {
     let r = unsafe { rd(recipient, recipient_len) };
     match kem::RecipientKeys::from_bytes(r) {
-        Ok(keys) => {
-            let (_secret, out) = kem::encapsulate(&keys);
-            omega_blob::from_vec(kem::sender_output_bytes(&out))
-        }
+        Ok(keys) => match kem::encapsulate(&keys) {
+            Some((_secret, out)) => omega_blob::from_vec(kem::sender_output_bytes(&out)),
+            None => {
+                set_err("kem_wire: encapsulation failed");
+                omega_blob::empty()
+            }
+        },
         Err(e) => {
             set_err(&format!("kem_wire: bad recipient keys: {e}"));
             omega_blob::empty()

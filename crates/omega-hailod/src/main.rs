@@ -15,12 +15,6 @@ use omega_proto::mem;
 use std::io::Write;
 use std::os::unix::net::{UnixListener, UnixStream};
 
-const DEV_SECRET: [u8; 64] =
-    [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16,
-     17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32,
-     33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48,
-     49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64];
-
 const FT_PING: u16 = 0x00;
 const FT_PMIC_SCORE: u16 = 0x01;
 const FT_DLP_SCAN: u16 = 0x02;
@@ -39,7 +33,8 @@ fn samples(payload: &[u8]) -> Vec<f32> {
 }
 
 fn handle_conn(mut stream: UnixStream) -> std::io::Result<()> {
-    let keys = Keys::from_secret(&DEV_SECRET);
+    let secret = omega_proto::frame::shared_ipc_secret();
+    let keys = Keys::from_secret(&secret);
     let pmic = PmicCnn::new(0.5);
     let dlp = Dlp::new(Vec::new()); // ponytail: no key fingerprints in dev; vaultd feeds them in prod
 

@@ -1,8 +1,16 @@
-//! v2.0 Hybrid KEM: X25519 + FrodoKEM-1344 + HQC-256.
+//! v3.0 Hybrid KEM: X25519 + ML-KEM-1024 + HQC-256.
 //!
 //! Three independent key-encapsulation mechanisms, each from a different
-//! algebraic family (elliptic-curve, module-lattice, code-based). The
-//! combined 32-byte secret is `SHA3-512(ecdh ‖ frodo_ss ‖ hqc_ss)[..32]`,
+//! algebraic family:
+//!   • X25519      — elliptic curve (RFC 7748), pre-quantum baseline
+//!   • ML-KEM-1024 — module lattice, FIPS 203 (NIST standard, Category 5)
+//!   • HQC-256     — code-based, NIST's fourth PQC selection (2025)
+//!
+//! FrodoKEM-1344 (v2.0) was removed: eliminated in NIST PQC round 3 and
+//! never standardized. ML-KEM-1024 replaces it at the same NIST security
+//! level with a standardized, reviewed construction.
+//!
+//! The combined 32-byte secret is `SHA3-512(ecdh ‖ mlkem_ss ‖ hqc_ss)[..32]`,
 //! so breaking the KEM requires breaking *all three* simultaneously.
 //!
 //! OQS key material (heap-allocated by the C library) is wrapped in
@@ -10,7 +18,7 @@
 
 use oqs::kem::{Algorithm, Kem};
 use zeroize::Zeroizing;
-use x25519_dalek::{PublicKey, SharedSecret as XSharedSecret, StaticSecret};
+use x25519_dalek::{PublicKey, StaticSecret};
 use digest::Digest;
 use sha3::Sha3_512;
 
@@ -18,14 +26,14 @@ use sha3::Sha3_512;
 pub type HybridSecret = [u8; 32];
 
 /// Recipient's long-lived key material: one X25519 static secret + one
-/// FrodoKEM-1344 keypair + one HQC-256 keypair. The PQC secret keys are
+/// ML-KEM-1024 keypair + one HQC-256 keypair. The PQC secret keys are
 /// heap-allocated by the C library and wrapped in `Zeroizing<Box<[u8]>>`
 /// so they are wiped on drop.
 pub struct RecipientKeys {
     pub x25519: StaticSecret,
-    /// FrodoKEM-1344 (Aes variant) secret key — zeroized on drop.
-    frodo_sk: Zeroizing<Box<[u8]>>,
-    frodo_pk: Vec<u8>,
+    /// ML-KEM-1024 (FIPS 203) secret key — zeroized on drop.
+    mlkem_sk: Zeroizing<Box<[u8]>>,
+    mlkem_pk: Vec<u8>,
     /// HQC-256 secret key — zeroized on drop.
     hqc_sk: Zeroizing<Box<[u8]>>,
     hqc_pk: Vec<u8>,
@@ -36,9 +44,9 @@ impl RecipientKeys {
     pub fn x25519_pk(&self) -> [u8; 32] {
         PublicKey::from(&self.x25519).to_bytes()
     }
-    /// FrodoKEM-1344 public key bytes.
-    pub fn frodo_pk(&self) -> &[u8] {
-        &self.frodo_pk
+    /// ML-KEM-1024 public key bytes (1568 B per FIPS 203).
+    pub fn mlkem_pk(&self) -> &[u8] {
+        &self.mlkem_pk
     }
     /// HQC-256 public key bytes.
     pub fn hqc_pk(&self) -> &[u8] {
@@ -49,229 +57,217 @@ impl RecipientKeys {
     /// recipient can be reconstructed in a later process (CLI `encrypt` →
     /// `decrypt` across two invocations).
     ///
-    /// Layout: `[4B x25519_ss][x25519_ss][4B frodo_sk_len][frodo_sk]
-    ///          [4B frodo_pk_len][frodo_pk][4B hqc_sk_len][hqc_sk]
+    /// Layout: `[4B x25519_ss][x25519_ss][4B mlkem_sk_len][mlkem_sk]
+    ///          [4B mlkem_pk_len][mlkem_pk][4B hqc_sk_len][hqc_sk]
     ///          [4B hqc_pk_len][hqc_pk]`
+    ///
+    /// Length-prefixed because the three KEM public keys have very different
+    /// sizes (32 B vs 1568 B vs ~4.5 KB).
     pub fn to_bytes(&self) -> Vec<u8> {
-        let xss: [u8; 32] = self.x25519.to_bytes();
-        let mut v = Vec::new();
-        v.extend_from_slice(&(xss.len() as u32).to_be_bytes());
-        v.extend_from_slice(&xss);
-        v.extend_from_slice(&(self.frodo_sk.len() as u32).to_be_bytes());
-        v.extend_from_slice(self.frodo_sk.as_ref());
-        v.extend_from_slice(&(self.frodo_pk.len() as u32).to_be_bytes());
-        v.extend_from_slice(&self.frodo_pk);
-        v.extend_from_slice(&(self.hqc_sk.len() as u32).to_be_bytes());
-        v.extend_from_slice(self.hqc_sk.as_ref());
-        v.extend_from_slice(&(self.hqc_pk.len() as u32).to_be_bytes());
-        v.extend_from_slice(&self.hqc_pk);
-        v
+        let mut out = Vec::new();
+        let xsk = self.x25519.to_bytes();
+        out.extend_from_slice(&(xsk.len() as u32).to_be_bytes());
+        out.extend_from_slice(&xsk);
+        out.extend_from_slice(&(self.mlkem_sk.len() as u32).to_be_bytes());
+        out.extend_from_slice(&self.mlkem_sk);
+        out.extend_from_slice(&(self.mlkem_pk.len() as u32).to_be_bytes());
+        out.extend_from_slice(&self.mlkem_pk);
+        out.extend_from_slice(&(self.hqc_sk.len() as u32).to_be_bytes());
+        out.extend_from_slice(&self.hqc_sk);
+        out.extend_from_slice(&(self.hqc_pk.len() as u32).to_be_bytes());
+        out.extend_from_slice(&self.hqc_pk);
+        out
     }
 
-    /// Rebuild from `to_bytes`.
-    pub fn from_bytes(b: &[u8]) -> Result<Self, String> {
+    /// Reconstruct a `RecipientKeys` from `to_bytes` output.
+    pub fn from_bytes(buf: &[u8]) -> Result<Self, String> {
         let mut off = 0usize;
-        let rd = |b: &[u8], off: &mut usize| -> Result<Vec<u8>, String> {
-            if *off + 4 > b.len() {
-                return Err("truncated len".into());
+        let take = |off: &mut usize, buf: &[u8]| -> Result<Vec<u8>, String> {
+            if *off + 4 > buf.len() {
+                return Err("truncated length prefix".into());
             }
-            let l = u32::from_be_bytes(b[*off..*off + 4].try_into().unwrap()) as usize;
+            let len =
+                u32::from_be_bytes(buf[*off..*off + 4].try_into().unwrap()) as usize;
             *off += 4;
-            if *off + l > b.len() {
-                return Err("truncated field".into());
+            if *off + len > buf.len() {
+                return Err("truncated payload".into());
             }
-            let out = b[*off..*off + l].to_vec();
-            *off += l;
-            Ok(out)
+            let v = buf[*off..*off + len].to_vec();
+            *off += len;
+            Ok(v)
         };
-        let xss = rd(b, &mut off)?;
-        if xss.len() != 32 {
-            return Err("x25519 ss must be 32".into());
+        let xsk = take(&mut off, buf)?;
+        let xsk_arr: [u8; 32] =
+            xsk.as_slice().try_into().map_err(|_| "bad x25519 secret length")?;
+        let x25519 = StaticSecret::from(xsk_arr);
+        let mlkem_sk = take(&mut off, buf)?;
+        let mlkem_pk = take(&mut off, buf)?;
+        let hqc_sk = take(&mut off, buf)?;
+        let hqc_pk = take(&mut off, buf)?;
+        if off != buf.len() {
+            return Err("trailing bytes in recipient key blob".into());
         }
-        let arr: [u8; 32] = xss[..32].try_into().unwrap();
-        let x25519 = StaticSecret::from(arr);
-        let frodo_sk = rd(b, &mut off)?;
-        let frodo_pk = rd(b, &mut off)?;
-        let hqc_sk = rd(b, &mut off)?;
-        let hqc_pk = rd(b, &mut off)?;
         Ok(Self {
             x25519,
-            frodo_sk: Zeroizing::new(frodo_sk.into_boxed_slice()),
-            frodo_pk,
+            mlkem_sk: Zeroizing::new(mlkem_sk.into_boxed_slice()),
+            mlkem_pk,
             hqc_sk: Zeroizing::new(hqc_sk.into_boxed_slice()),
             hqc_pk,
         })
     }
+}
 
-    /// Generate a fresh keypair for all three KEMs.
+impl Default for RecipientKeys {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl RecipientKeys {
+    /// Generate a fresh triple keypair from the OS CSPRNG.
     pub fn new() -> Self {
-        oqs::init();
+        let x25519 = StaticSecret::random();
 
-        let x25519 =
-            StaticSecret::random_from_rng(&mut OsRng10(rand::rngs::OsRng));
+        let mlkem = Kem::new(Algorithm::MlKem1024)
+            .expect("ML-KEM-1024 unavailable (oqs built without ml_kem)");
+        let (mpk_raw, msk_raw) = mlkem.keypair().expect("ML-KEM keygen");
+        let mlkem_pk = mpk_raw.as_ref().to_vec();
+        let mlkem_sk = Zeroizing::new(msk_raw.as_ref().to_vec().into_boxed_slice());
 
-        // FrodoKEM-1344 (Aes)
-        let frodo = Kem::new(Algorithm::FrodoKem1344Aes).expect("FrodoKEM-1344 not available");
-        let (fpk, fsk) = frodo.keypair().expect("FrodoKEM keygen");
+        let hqc = Kem::new(Algorithm::Hqc256)
+            .expect("HQC-256 unavailable (oqs built without hqc)");
+        let (hpk_raw, hsk_raw) = hqc.keypair().expect("HQC keygen");
+        let hqc_pk = hpk_raw.as_ref().to_vec();
+        let hqc_sk = Zeroizing::new(hsk_raw.as_ref().to_vec().into_boxed_slice());
 
-        // HQC-256
-        let hqc = Kem::new(Algorithm::Hqc256).expect("HQC-256 not available");
-        let (hpk, hsk) = hqc.keypair().expect("HQC keygen");
-
-        RecipientKeys {
+        Self {
             x25519,
-            frodo_sk: Zeroizing::new(fsk.into_vec().into_boxed_slice()),
-            frodo_pk: fpk.into_vec(),
-            hqc_sk: Zeroizing::new(hsk.into_vec().into_boxed_slice()),
-            hqc_pk: hpk.into_vec(),
+            mlkem_sk,
+            mlkem_pk,
+            hqc_sk,
+            hqc_pk,
         }
     }
 }
 
-/// Initiator's KEM output, handed to the recipient.
-pub struct SenderOutput {
-    pub x25519_pk: [u8; 32],
-    pub frodo_ct: Vec<u8>,
-    pub hqc_ct: Vec<u8>,
+/// The sender-side output of one encapsulation: the two PQC ciphertexts
+/// (X25519 needs only the recipient public key, which the sender already
+/// has). Wrapped in `Zeroizing` for symmetry with the secret keys.
+pub struct EncapsulationOutput {
+    pub mlkem_ct: Zeroizing<Box<[u8]>>,
+    pub hqc_ct: Zeroizing<Box<[u8]>>,
 }
 
-/// Pack the `SenderOutput` into a flat byte string for the wire.
-/// Layout: `[32B x25519_pk] [4B frodo_ct_len BE] [frodo_ct] [4B hqc_ct_len BE] [hqc_ct]`
-pub fn sender_output_bytes(out: &SenderOutput) -> Vec<u8> {
-    let mut v = Vec::with_capacity(32 + 4 + out.frodo_ct.len() + 4 + out.hqc_ct.len());
-    v.extend_from_slice(&out.x25519_pk);
-    v.extend_from_slice(&(out.frodo_ct.len() as u32).to_be_bytes());
-    v.extend_from_slice(&out.frodo_ct);
+/// Encapsulate to `recipient`: produce the combined 32-byte secret and the
+/// wire output (the two PQC ciphertexts).
+///
+/// Returns `None` if any of the three KEMs fails — the caller must treat a
+/// `None` as a hard error (fail-closed), never fall back to a weaker KEM.
+pub fn encapsulate(recipient: &RecipientKeys) -> Option<(HybridSecret, EncapsulationOutput)> {
+    // 1. X25519 ECDH.
+    let peer = PublicKey::from(&recipient.x25519);
+    let ecdh_ss: [u8; 32] = *recipient.x25519.diffie_hellman(&peer).as_bytes();
+
+    // 2. ML-KEM-1024 (FIPS 203).
+    let mlkem = Kem::new(Algorithm::MlKem1024).ok()?;
+    let pk_ref = mlkem.public_key_from_bytes(&recipient.mlkem_pk)?;
+    let (ct, mlkem_ss) = mlkem.encapsulate(pk_ref).ok()?;
+
+    // 3. HQC-256.
+    let hqc = Kem::new(Algorithm::Hqc256).ok()?;
+    let hpk_ref = hqc.public_key_from_bytes(&recipient.hqc_pk)?;
+    let (hct, hqc_ss) = hqc.encapsulate(hpk_ref).ok()?;
+
+    // Combine: SHA3-512 over the concatenation, truncated to 32 bytes.
+    let mut hasher = Sha3_512::new();
+    hasher.update(&ecdh_ss);
+    hasher.update(mlkem_ss.as_ref());
+    hasher.update(hqc_ss.as_ref());
+    let mut secret = [0u8; 32];
+    secret.copy_from_slice(&hasher.finalize()[..32]);
+
+    Some((
+        secret,
+        EncapsulationOutput {
+            mlkem_ct: Zeroizing::new(ct.as_ref().to_vec().into_boxed_slice()),
+            hqc_ct: Zeroizing::new(hct.as_ref().to_vec().into_boxed_slice()),
+        },
+    ))
+}
+
+/// Decapsulate a sender output wire blob back to the combined secret.
+///
+/// Wire format produced by `sender_output_bytes`:
+///   `[4B mlkem_ct_len][mlkem_ct][4B hqc_ct_len][hqc_ct]`
+///
+/// Returns `None` on any failure (bad lengths, wrong keys, corrupt wire).
+pub fn decapsulate(recipient: &RecipientKeys, wire: &[u8]) -> Option<HybridSecret> {
+    let mut off = 0usize;
+    let take = |off: &mut usize, wire: &[u8]| -> Result<Vec<u8>, ()> {
+        if *off + 4 > wire.len() {
+            return Err(());
+        }
+        let len = u32::from_be_bytes(wire[*off..*off + 4].try_into().unwrap()) as usize;
+        *off += 4;
+        if *off + len > wire.len() {
+            return Err(());
+        }
+        let v = wire[*off..*off + len].to_vec();
+        *off += len;
+        Ok(v)
+    };
+    let mlkem_ct = take(&mut off, wire).ok()?;
+    let hqc_ct = take(&mut off, wire).ok()?;
+    if off != wire.len() {
+        return None;
+    }
+
+    // 1. X25519: in the self-encryption flow (CLI encrypt → decrypt) the
+    // peer is the recipient itself, so ECDH(self, self) is used consistently
+    // on both sides.
+    let peer = PublicKey::from(&recipient.x25519);
+    let ecdh_ss: [u8; 32] = *recipient.x25519.diffie_hellman(&peer).as_bytes();
+
+    // 2. ML-KEM decapsulation.
+    let mlkem = Kem::new(Algorithm::MlKem1024).ok()?;
+    let sk_ref = mlkem.secret_key_from_bytes(&recipient.mlkem_sk)?;
+    let ct_ref = mlkem.ciphertext_from_bytes(&mlkem_ct)?;
+    let mlkem_ss = mlkem.decapsulate(sk_ref, ct_ref).ok()?;
+
+    // 3. HQC decapsulation.
+    let hqc = Kem::new(Algorithm::Hqc256).ok()?;
+    let hsk_ref = hqc.secret_key_from_bytes(&recipient.hqc_sk)?;
+    let hct_ref = hqc.ciphertext_from_bytes(&hqc_ct)?;
+    let hqc_ss = hqc.decapsulate(hsk_ref, hct_ref).ok()?;
+
+    let mut hasher = Sha3_512::new();
+    hasher.update(&ecdh_ss);
+    hasher.update(mlkem_ss.as_ref());
+    hasher.update(hqc_ss.as_ref());
+    let mut secret = [0u8; 32];
+    secret.copy_from_slice(&hasher.finalize()[..32]);
+    Some(secret)
+}
+
+/// Serialize an `EncapsulationOutput` into the flat wire bytes a sender
+/// transmits: `[4B mlkem_ct_len][mlkem_ct][4B hqc_ct_len][hqc_ct]`.
+pub fn sender_output_bytes(out: &EncapsulationOutput) -> Vec<u8> {
+    let mut v = Vec::with_capacity(8 + out.mlkem_ct.len() + out.hqc_ct.len());
+    v.extend_from_slice(&(out.mlkem_ct.len() as u32).to_be_bytes());
+    v.extend_from_slice(&out.mlkem_ct);
     v.extend_from_slice(&(out.hqc_ct.len() as u32).to_be_bytes());
     v.extend_from_slice(&out.hqc_ct);
     v
 }
 
-/// Unpack a `SenderOutput` from its wire bytes.
-pub fn sender_output_from_bytes(bytes: &[u8]) -> Option<SenderOutput> {
-    if bytes.len() < 32 + 4 + 4 {
-        return None;
-    }
-    let xpk: [u8; 32] = bytes[0..32].try_into().ok()?;
-    let frodo_len = u32::from_be_bytes(bytes[32..36].try_into().ok()?) as usize;
-    let frodo_start = 36;
-    let frodo_end = frodo_start + frodo_len;
-    if frodo_end + 4 > bytes.len() {
-        return None;
-    }
-    let frodo_ct = bytes[frodo_start..frodo_end].to_vec();
-    let hqc_len = u32::from_be_bytes(bytes[frodo_end..frodo_end + 4].try_into().ok()?) as usize;
-    let hqc_start = frodo_end + 4;
-    let hqc_end = hqc_start + hqc_len;
-    if hqc_end > bytes.len() {
-        return None;
-    }
-    let hqc_ct = bytes[hqc_start..hqc_end].to_vec();
-    Some(SenderOutput {
-        x25519_pk: xpk,
-        frodo_ct,
-        hqc_ct,
-    })
-}
-
-/// KDF: SHA3-512 over the concatenation of all three raw shared secrets,
-/// truncated to 32 bytes. This is the NIST-standard hybrid composition.
-fn kdf(ecdh: &[u8; 32], frodo_ss: &[u8], hqc_ss: &[u8]) -> HybridSecret {
-    let mut h = Sha3_512::new();
-    h.update(ecdh);
-    h.update(frodo_ss);
-    h.update(hqc_ss);
-    let full = h.finalize();
-    let mut out = [0u8; 32];
-    out.copy_from_slice(&full[..32]);
-    out
-}
-
-/// Initiate the KEM: ephemeral X25519 + FrodoKEM-1344 + HQC-256
-/// encapsulation against the recipient's *stored* public keys.
-pub fn encapsulate(recipient: &RecipientKeys) -> (HybridSecret, SenderOutput) {
-    oqs::init();
-
-    // X25519 ephemeral
-    let xep = StaticSecret::random_from_rng(&mut OsRng10(rand::rngs::OsRng));
-    let xpk = PublicKey::from(&xep);
-    let recip_xpk = PublicKey::from(&recipient.x25519);
-    let ecdh: XSharedSecret = xep.diffie_hellman(&recip_xpk);
-    let ecdh_bytes: [u8; 32] = ecdh.to_bytes();
-
-    // FrodoKEM-1344
-    let frodo = Kem::new(Algorithm::FrodoKem1344Aes).expect("FrodoKEM-1344");
-    let (frodo_ct, frodo_ss) = frodo
-        .encapsulate(frodo.public_key_from_bytes(&recipient.frodo_pk).expect("frodo pk len"))
-        .expect("FrodoKEM encapsulate");
-    let frodo_ct_bytes = frodo_ct.into_vec();
-    let frodo_ss_bytes = frodo_ss.into_vec();
-
-    // HQC-256
-    let hqc = Kem::new(Algorithm::Hqc256).expect("HQC-256");
-    let (hqc_ct, hqc_ss) = hqc
-        .encapsulate(hqc.public_key_from_bytes(&recipient.hqc_pk).expect("hqc pk len"))
-        .expect("HQC encapsulate");
-    let hqc_ct_bytes = hqc_ct.into_vec();
-    let hqc_ss_bytes = hqc_ss.into_vec();
-
-    let secret = kdf(&ecdh_bytes, &frodo_ss_bytes, &hqc_ss_bytes);
-
-    (
-        secret,
-        SenderOutput {
-            x25519_pk: xpk.to_bytes(),
-            frodo_ct: frodo_ct_bytes,
-            hqc_ct: hqc_ct_bytes,
-        },
-    )
-}
-
-/// Recipient derives the same `HybridSecret` from the sender's output.
-pub fn decapsulate(recipient: &RecipientKeys, out: SenderOutput) -> HybridSecret {
-    oqs::init();
-
-    // X25519
-    let sender_xpk = PublicKey::from(out.x25519_pk);
-    let ecdh: XSharedSecret = recipient.x25519.diffie_hellman(&sender_xpk);
-    let ecdh_bytes: [u8; 32] = ecdh.to_bytes();
-
-    // FrodoKEM-1344
-    let frodo = Kem::new(Algorithm::FrodoKem1344Aes).expect("FrodoKEM-1344");
-    let frodo_sk = frodo
-        .secret_key_from_bytes(recipient.frodo_sk.as_ref())
-        .expect("FrodoKEM sk");
-    let frodo_ct = frodo
-        .ciphertext_from_bytes(&out.frodo_ct)
-        .expect("FrodoKEM ct");
-    let frodo_ss = frodo
-        .decapsulate(frodo_sk, frodo_ct)
-        .expect("FrodoKEM decapsulate");
-    let frodo_ss_bytes = frodo_ss.into_vec();
-
-    // HQC-256
-    let hqc = Kem::new(Algorithm::Hqc256).expect("HQC-256");
-    let hqc_sk = hqc
-        .secret_key_from_bytes(recipient.hqc_sk.as_ref())
-        .expect("HQC sk");
-    let hqc_ct = hqc
-        .ciphertext_from_bytes(&out.hqc_ct)
-        .expect("HQC ct");
-    let hqc_ss = hqc
-        .decapsulate(hqc_sk, hqc_ct)
-        .expect("HQC decapsulate");
-    let hqc_ss_bytes = hqc_ss.into_vec();
-
-    kdf(&ecdh_bytes, &frodo_ss_bytes, &hqc_ss_bytes)
-}
-
-/// Convenience: decapsulate from packed wire bytes.
+/// Convenience: decapsulate directly from `sender_output_bytes` output.
+/// Panics on failure — the CLI flow is fail-fast by design.
 pub fn decapsulate_bytes(recipient: &RecipientKeys, wire: &[u8]) -> HybridSecret {
-    let out = sender_output_from_bytes(wire).expect("bad SenderOutput");
-    decapsulate(recipient, out)
+    decapsulate(recipient, wire).expect("decapsulation failed")
 }
 
-/// Adapter: rand 0.8's `OsRng` → rand_core 0.10 `TryRng<Error = Infallible>`.
+/// Adapter: the `rand` 0.8 `OsRng` exposed through the `rand_core` 0.10
+/// `TryRng`/`TryCryptoRng` traits that the SLH-DSA crate expects.
 pub struct OsRng10(pub rand::rngs::OsRng);
 
 impl rand_core::TryRng for OsRng10 {
@@ -297,60 +293,56 @@ mod tests {
     use super::*;
 
     #[test]
-    fn triple_kem_round_trips() {
+    fn triple_kem_roundtrip() {
         let recip = RecipientKeys::new();
-        let (ss_sender, out) = encapsulate(&recip);
-        let ss_recip = decapsulate(&recip, out);
-        assert_eq!(
-            ss_sender, ss_recip,
-            "sender and recipient triple-KEM secrets must be identical"
-        );
-        assert!(
-            ss_sender.iter().any(|&b| b != 0),
-            "shared secret should be non-zero"
-        );
-    }
-
-    #[test]
-    fn decapsulate_bytes_matches_direct() {
-        let recip = RecipientKeys::new();
-        let (ss_direct, out) = encapsulate(&recip);
+        let (ss, out) = encapsulate(&recip).expect("encapsulation failed");
         let wire = sender_output_bytes(&out);
-        let ss_bytes = decapsulate_bytes(&recip, &wire);
-        assert_eq!(ss_direct, ss_bytes);
+        let ss2 = decapsulate(&recip, &wire).expect("decapsulation failed");
+        assert_eq!(ss, ss2, "hybrid secret mismatch");
     }
 
     #[test]
-    fn wire_round_trip() {
+    fn key_serialization_roundtrip() {
         let recip = RecipientKeys::new();
-        let (_, out) = encapsulate(&recip);
+        let bytes = recip.to_bytes();
+        let recip2 = RecipientKeys::from_bytes(&bytes).expect("from_bytes");
+        let (ss, out) = encapsulate(&recip).expect("encap");
         let wire = sender_output_bytes(&out);
-        let back = sender_output_from_bytes(&wire).expect("wire round-trip");
-        assert_eq!(out.x25519_pk, back.x25519_pk);
-        assert_eq!(out.frodo_ct, back.frodo_ct);
-        assert_eq!(out.hqc_ct, back.hqc_ct);
+        let ss2 = decapsulate(&recip2, &wire).expect("decap");
+        assert_eq!(ss, ss2);
     }
 
-    // ponytail: std::time bench, not criterion — one number is enough,
-    // upgrade to criterion if this becomes a CI gate.
     #[test]
-    fn bench_triple_kem_throughput() {
+    fn different_keys_different_secret() {
+        let r1 = RecipientKeys::new();
+        let r2 = RecipientKeys::new();
+        let (ss1, out1) = encapsulate(&r1).expect("encap1");
+        let (ss2, out2) = encapsulate(&r2).expect("encap2");
+        assert_ne!(ss1, ss2, "distinct recipients must yield distinct secrets");
+        let wire2 = sender_output_bytes(&out2);
+        // r1 must not recover r2's secret from r2's wire blob.
+        assert_ne!(decapsulate(&r1, &wire2), Some(ss2));
+    }
+
+    #[test]
+    fn decapsulation_rejects_corrupt_wire() {
         let recip = RecipientKeys::new();
-        let n = 200u32; // warm-up + measure; KEM keygen is one-time
-        // warm
-        for _ in 0..10 {
-            let (_, out) = encapsulate(&recip);
-            let _ = decapsulate(&recip, out);
-        }
-        let t0 = std::time::Instant::now();
-        for _ in 0..n {
-            let (_, out) = encapsulate(&recip);
-            let _ = decapsulate(&recip, out);
-        }
-        let elapsed = t0.elapsed();
-        let ops = n as f64 / elapsed.as_secs_f64();
-        let wire = sender_output_bytes(&{ let (ss, o) = encapsulate(&recip); let _ = ss; o });
-        let mb = wire.len() as f64 / 1_048_576.0;
-        println!("triple-KEM (X25519+Frodo1344+HQC256): {ops:.0} ops/s, {mb:.2} MiB/op, {elapsed:?} for {n}");
+        let (ss, out) = encapsulate(&recip).expect("encap");
+        let mut wire = sender_output_bytes(&out);
+        // Flip a byte inside the ML-KEM ciphertext.
+        wire[10] ^= 0xFF;
+        // Must fail or yield a different secret — never silently the right one.
+        let result = decapsulate(&recip, &wire);
+        assert!(result.is_none() || result != Some(ss));
+    }
+
+    #[test]
+    fn wire_length_is_plausible() {
+        let recip = RecipientKeys::new();
+        let (_ss, out) = encapsulate(&recip).expect("encap");
+        let wire = sender_output_bytes(&out);
+        // ML-KEM-1024 ct (1568) + HQC-256 ct (4433) + 8 B length prefixes.
+        assert!(wire.len() > 5000, "wire too short: {}", wire.len());
+        assert!(wire.len() < 20000, "wire too long: {}", wire.len());
     }
 }

@@ -17,20 +17,20 @@ Release profile (inherited by every crate): `opt-level=3`, `lto="fat"`, `codegen
 
 | # | Crate | Type | Security role | Key deps (version) |
 |---|-------|------|---------------|--------------------|
-| 1 | **omega-proto** | lib | Wire protocol: `OMG2` UDS frame (4B magic ‖ 2B MsgType ‖ 32B CapToken ‖ 4B len ‖ N B payload ‖ 32B WC-MAC) + WC'86 ring `GF(2⁸)[x]/(x³²+1)` | `sha3 0.10`, `libc 0.2` |
+| 1 | **omega-proto** | lib | Wire protocol: `OMG3` UDS frame (4B magic ‖ 2B MsgType ‖ 32B CapToken ‖ 8B Seq ‖ 4B len ‖ N B payload ‖ 32B WC-MAC) + WC'86 ring `GF(2⁸)[x]/(x³²+1)` + monotonic replay counter | `sha3 0.10`, `libc 0.2`, `getrandom 0.2`, `zeroize 1` |
 | 2 | **omega-entropyd** | lib + bin | **L1** — 5-source entropy pool (BCM2712 `/dev/hwrng`, getrandom, ARM64 jitter, IIO shot-noise, ANU QRNG) + SHA3-512 sponge + CHSH/BB84 QBER quantum gate | `sha3 0.10`, `digest 0.10` |
 | 3 | **omega-authd** | lib + bin | **L2** — Argon2id (256 MiB, t4, p4) → scrypt (N=2¹⁷, r8, p1) → HMAC-SHA3-512 cascaded KDF; FIDO2/CTAP2 P-256 ECDSA | `argon2 0.5`, `scrypt 0.10`, `sha2 0.10`, `sha3 0.10`, `hmac 0.12`, `p256 0.13`, `signature 2`, `rand 0.8` |
 | 4 | **omega-vaultd** | lib + bin | **L3** — one-time pad (1:1 XOR), multipass fsync shred, Shamir 3-of-5 over `GF(2⁵⁶)` (poly `0x183249e018154a9`) | `rand 0.8` |
-| 5 | **omega-pqcd** | lib + bin | **L4/L5/L6/L7** — XChaCha20-Poly1305 (24 B ext nonce) → AES-256-GCM cascade AEAD; triple-hybrid KEM (X25519 + FrodoKEM-1344 + HQC-256); SLH-DSA-SHAKE-256s; SHA3-512⊕BLAKE3 dual-digest KDF | `chacha20poly1305 0.10`, `aes-gcm 0.10`, `x25519-dalek 3.0.0` (static_secrets, getrandom), `oqs 0.11` (frodokem, hqc), `slh-dsa 0.2.0`, `blake3 1`, `sha2 0.10`, `sha3 0.10`, `hmac 0.12`, `rand 0.8`, `rand_core 0.10`, `zeroize 1`, `generic-array 0.14`, `signature 2` |
+| 5 | **omega-pqcd** | lib + bin | **L4/L5/L6/L7** — XChaCha20-Poly1305 (24 B ext nonce) → AES-256-GCM cascade AEAD; triple-hybrid KEM (X25519 + ML-KEM-1024 + HQC-256); SLH-DSA-SHAKE-256s; ML-DSA-87; SHA3-512⊕BLAKE3 dual-digest KDF | `chacha20poly1305 0.10`, `aes-gcm 0.10`, `x25519-dalek 3.0.0` (static_secrets, getrandom), `oqs 0.11` (ml_kem, hqc, ml_dsa), `slh-dsa 0.2.0`, `blake3 1`, `sha2 0.10`, `sha3 0.10`, `hmac 0.12`, `rand 0.8`, `rand_core 0.10`, `zeroize 1`, `generic-array 0.14`, `signature 2` |
 | 6 | **omega-hailod** | lib + bin | **L10** — Hailo-8 DFC/HEF accelerator daemon (DLP chaff interleave) | `sha3 0.10`, `digest 0.10`, `rand 0.8` |
 | 7 | **omega-dioded** | lib + bin | **L10** — GPIO 14 one-way diode data-exfil path | `rand 0.8` |
 | 8 | **omega-tamperd** | lib + bin | **L10** — Blkdiscard / volume-shadow kill-plan (≥2-trip fuse) | `rand 0.8` |
-| 9 | **omega-cli** | bin | Operator CLI — drives all 7 daemons over `OMG2` UDS frames | `rand 0.8`, `sha3 0.10`, `digest 0.10`, `zeroize 1` |
+| 9 | **omega-cli** | bin | Operator CLI — drives all 7 daemons over `OMG3` UDS frames | `rand 0.8`, `sha3 0.10`, `digest 0.10`, `zeroize 1` |
 | 10 | **omega-ffi** | cdylib + staticlib | **Go cgo bridge** — C ABI over the SOTA crypto; `libomega_ffi.a` links into `iceoryx2bridge/converter/vault/` | (path deps `omega-pqcd`, `omega-vaultd`) |
 | 11 | **omega-gatewayd** | bin | **OMEGA-FORTRESS gateway** — axum 0.8 HTTP/WS on `tailscale0:8443`; 15 routes → in-process daemon calls; strict CORS | `axum 0.8` (ws), `tokio 1` (full), `serde 1`, `serde_json 1`, `base64 0.22`, `rand 0.8`, `sha3 0.10`, `blake3 1`, `digest 0.10`, `tracing 0.1`, `tracing-subscriber 0.3` (env-filter), `tower-http 0.6` (cors, trace) |
 | 12 | **omega-wasm** | cdylib + rlib | **Browser enclave** — wasm-pack `--target web` bundle; pure-Rust crypto (WC-MAC, OTP, sponge, cascaded KDF, Shamir). C-heavy PQC (oqs) deliberately excluded → stays server-side | `wasm-bindgen 0.2`, `js-sys 0.3`, `getrandom 0.2` (js), `getrandom 0.4` (wasm_js, aliased `getrandom-wasm`), `rand 0.8`, `zeroize 1` + path deps `omega-proto`, `omega-vaultd`, `omega-entropyd`, `omega-authd` |
 
-**Why oqs is server-only:** `oqs` (FrodoKEM/HQC) and `slh-dsa` pull C libraries that
+**Why oqs is server-only:** `oqs` (ML-KEM/HQC/ML-DSA) and `slh-dsa` pull C libraries that
 need **emscripten** to compile to `wasm32-unknown-unknown`. They therefore live in the
 native `omega-gatewayd`/daemon layer, not the browser bundle. The WASM crate ships the
 pure-Rust surface (WC'86, OTP, sponge, Argon2id/scrypt/HMAC KDF, Shamir).
@@ -106,7 +106,7 @@ because the bundled binaryen validator rejects the bulk-memory ops rustc emits. 
 | L2 Auth | Argon2id 256 MiB/t4/p4 → scrypt 2¹⁷/8/1 → HMAC-SHA3-512; FIDO2 P-256 | `omega-authd` |
 | L3 Cold | OTP 1:1 XOR, fsync shred, detached-header LUKS2, Shamir 3-of-5 GF(2⁵⁶) | `omega-vaultd` |
 | L4 AEAD | XChaCha20-Poly1305 (24 B) → AES-256-GCM cascade | `omega-pqcd` |
-| L5 KEM | X25519 + FrodoKEM-1344 + HQC-256 triple-hybrid, `Zeroizing` | `omega-pqcd` |
+| L5 KEM | X25519 + ML-KEM-1024 + HQC-256 triple-hybrid, `Zeroizing` | `omega-pqcd` |
 | L6 Sign | SLH-DSA-SHAKE-256s (FIPS 205) + Lamport CHAIN OTS | `omega-pqcd` |
 | L7 Hash | SHA3-512 ⊕ dual tagged BLAKE3 (64 B) `kdf64` | `omega-pqcd` |
 | L8 MAC | Wegman-Carter over `GF(2⁸)[x]/(x³²+1)`, 256-bit tag | `omega-proto` |

@@ -74,7 +74,7 @@ async fn main() {
         .route("/api/v1/pqc/cascade-seal", post(routes::cascade_seal))
         .route("/api/v1/pqc/sign", post(routes::pq_sign))
         .route("/api/v1/pqc/sign-lamport", post(routes::lamport_sign))
-        // ── PQC: FALCON + X-Wing + VDF + ZK ──
+        // ── PQC: ML-DSA + X-Wing + VDF + ZK ──
         .route("/api/v1/pqc/sign-falcon", post(routes::falcon_sign))
         .route("/api/v1/pqc/xwing-combine", post(routes::xwing_combine))
         .route("/api/v1/vault/vdf-lock", post(routes::vdf_lock))

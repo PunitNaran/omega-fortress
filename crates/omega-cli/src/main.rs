@@ -1,6 +1,6 @@
 //! omega-cli: operator application for the OmegaVault physical HSM.
 //!
-//! Every subcommand exercises a real piece of the v2.0 crypto stack
+//! Every subcommand exercises a real piece of the v3.0 crypto stack
 //! (triple-KEM, dual-digest AEAD, 256-bit Wegman-Carter MAC, GF(2^56)
 //! Shamir, constant-time OTP), so the operator can prove the pipeline works
 //! before deploying to the air-gapped Pi 5.
@@ -50,12 +50,12 @@ fn main() {
 // ───────────────────────────────────────────────────────────────────────────
 fn status() -> Result<String, String> {
     Ok(format!(
-        "OmegaVault crypto stack (v2.0):\n\
-         \x20 KEM      : X25519 + FrodoKEM-1344 + HQC-256  (oqs 0.11, Zeroizing<Box>)\n\
+        "OmegaVault crypto stack (v3.0):\n\
+         \x20 KEM      : X25519 + ML-KEM-1024 + HQC-256  (oqs 0.11, Zeroizing<Box>)\n\
          \x20 KDF      : SHA3-512 \u{2295} BLAKE3-512 dual digest  (AEAD key)\n\
          \x20 AEAD     : AES-256-GCM (12-byte IV)\n\
          \x20 MAC      : 256-bit Wegman-Carter over GF(2^8)[x]/(x^32+1)\n\
-         \x20 Signature: SLH-DSA-256s (FIPS 205) + Lamport-Diffie OTS\n\
+         \x20 Signature: SLH-DSA-256s (FIPS 205) + ML-DSA-87 (FIPS 204) + Lamport OTS\n\
          \x20 Auth KDF : Argon2id(256MiB,t4,p4) \u{2192} scrypt(N=2^17) \u{2192} HMAC-SHA3-512\n\
          \x20 Shamir   : 3-of-5 over GF(2^56)\n\
          \x20 OTP      : constant-time XOR pad\n\
@@ -79,7 +79,7 @@ fn encrypt(args: &[String]) -> Result<String, String> {
     let recip = kem::RecipientKeys::new();
     let recip_bytes = recip.to_bytes();
     // KEM encapsulation → 32-byte hybrid master + sender output (wire).
-    let (ss, out) = kem::encapsulate(&recip);
+    let (ss, out) = kem::encapsulate(&recip).ok_or("KEM encapsulation failed")?;
     let master: [u8; 32] = ss;
     // Random 12-byte GCM IV (the AEAD nonce).
     let nonce: [u8; 12] = random_bytes(12)?.try_into().unwrap();
@@ -256,7 +256,7 @@ fn recover() -> Result<String, String> {
         m
     };
     let recip = kem::RecipientKeys::new();
-    let (ss, _out) = kem::encapsulate(&recip);
+    let (ss, _out) = kem::encapsulate(&recip).ok_or("KEM encapsulation failed")?;
     let nonce: [u8; 12] = random_bytes(12)?.try_into().unwrap();
     let payload = b"recovered-and-encrypted";
     let aad = format!("recover:{}", to_hex(&master)).into_bytes();
@@ -283,11 +283,12 @@ fn verify() -> Result<String, String> {
     };
 
     // KEM round-trip.
-    run("KEM (X25519+FrodoKEM-1344+HQC-256)", {
+    run("KEM (X25519+ML-KEM-1024+HQC-256)", {
         use omega_pqcd::kem;
         let recip = kem::RecipientKeys::new();
-        let (ss1, out) = kem::encapsulate(&recip);
-        let ss2 = kem::decapsulate(&recip, out);
+        let (ss1, out) = kem::encapsulate(&recip).ok_or("KEM encapsulation failed")?;
+        let ss2 = kem::decapsulate(&recip, &kem::sender_output_bytes(&out))
+            .ok_or("decapsulation failed")?;
         if ss1 == ss2 { Ok("shared secrets match".into()) } else { Err("shared secrets differ".into()) }
     });
     // AEAD round-trip + tamper.

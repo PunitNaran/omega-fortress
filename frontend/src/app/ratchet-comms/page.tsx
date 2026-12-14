@@ -1,8 +1,8 @@
 "use client";
 // Ratchet Comms — the post-quantum *forward* layer: X-Wing HPKE (combine the
-// X25519 ECDH shared secret with the FrodoKEM + HQC KEM secrets into one
-// combined key) and FALCON (FN-DSA / FIPS 206) signatures. ENCLAVE-ONLY: FALCON
-// is an oqs C-lib, so these run against the Pi 5 gateway, not in the WASM bundle.
+// X25519 ECDH shared secret with the ML-KEM-1024 + HQC KEM secrets into one
+// combined key) and ML-DSA-87 (FIPS 204) signatures. ENCLAVE-ONLY: ML-DSA is
+// an oqs C-lib, so these run against the Pi 5 gateway, not in the WASM bundle.
 
 import { useEffect, useState } from "react";
 import { enclave } from "@/lib/enclaveClient";
@@ -39,7 +39,7 @@ export default function RatchetCommsPage() {
       const r = await fetch(`${B}/api/v1/pqc/xwing-combine`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ecdh: material(0), frodo_ss: material(1), hqc_ss: material(2) }),
+        body: JSON.stringify({ ecdh: material(0), mlkem_ss: material(1), hqc_ss: material(2) }),
       });
       if (!r.ok) throw new Error(`xwing-combine ${r.status}`);
       setXwing(await r.json());
@@ -65,10 +65,10 @@ export default function RatchetCommsPage() {
 
   return (
     <>
-      <h1>Ratchet Comms — X-Wing HPKE + FALCON</h1>
+      <h1>Ratchet Comms — X-Wing HPKE + ML-DSA</h1>
       {needEnclave ? (
         <div className="badge warn" style={{ marginBottom: ".6rem" }}>
-          <Icon name="alert" size={13} /> Enclave required — FALCON is an oqs C-lib (not wasm32).
+          <Icon name="alert" size={13} /> Enclave required — ML-DSA is an oqs C-lib (not wasm32).
           {B ? " Switch to ENCLAVE above." : " Set NEXT_PUBLIC_PI5_GATEWAY_URL."}
         </div>
       ) : (
@@ -81,7 +81,7 @@ export default function RatchetCommsPage() {
       <div className="grid2">
         <div className="card">
           <h2>X-Wing HPKE combiner</h2>
-          <div className="dim">Folds the X25519 ECDH, FrodoKEM and HQC shared secrets into one combined key.</div>
+          <div className="dim">Folds the X25519 ECDH, ML-KEM-1024 and HQC shared secrets into one combined key.</div>
           <div className="row" style={{ marginTop: ".6rem" }}>
             <button className="btn pri" onClick={combineXwing} disabled={busy !== "" || needEnclave}>
               <Icon name="link" size={15} /> {busy === "xwing" ? "…" : "Combine (enclave)"}
@@ -96,7 +96,7 @@ export default function RatchetCommsPage() {
         </div>
 
         <div className="card">
-          <h2>FALCON signature (FN-DSA · FIPS 206)</h2>
+          <h2>ML-DSA-87 signature (FIPS 204 · Category 5)</h2>
           <div className="dim">Lattice signature — a smaller post-quantum alternative to SLH-DSA.</div>
           <div className="row" style={{ marginTop: ".6rem" }}>
             <button className="btn pri" onClick={signFalcon} disabled={busy !== "" || needEnclave}>

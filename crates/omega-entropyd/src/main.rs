@@ -16,14 +16,9 @@ const FT_PING: u16 = 0x00;
 /// The per-connection secret: on a real deployment this is exchanged via
 /// authd's capability tokens. Here we use a fixed dev secret (the UDS is
 /// local-only, root-readable).
-const DEV_SECRET: [u8; 64] =
-    [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16,
-     17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32,
-     33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48,
-     49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64];
-
 fn handle_conn(mut stream: UnixStream, pool: &EntropyPool) -> std::io::Result<()> {
-    let keys = Keys::from_secret(&DEV_SECRET);
+    let secret = omega_proto::frame::shared_ipc_secret();
+    let keys = Keys::from_secret(&secret);
     loop {
         let frame = match frame::decode(&mut stream, &keys) {
             Ok(f) => f,

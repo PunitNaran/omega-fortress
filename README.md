@@ -27,8 +27,8 @@ No cloud. No third-party trust. No single mathematical assumption your security 
 
 - **11-layer defense stack** — physical tamper detection (L0) through Shamir secret sharing (L10), each layer independently verifiable
 - **Multi-source entropy** — BCM2712 hardware TRNG ⊕ OS urandom ⊕ ARM64 clock jitter, mixed through a SHA3-512 sponge with a CHSH/BB84 QBER quantum gate. Optional: ANU QRNG (free API) and USB QRNG char device — each reported honestly, only sources that actually contributed appear in the response.
-- **Triple-hybrid PQC KEM** — X25519 + FrodoKEM-1344 + HQC-256: an attacker must break three unrelated mathematical families (elliptic curves, unstructured lattices, error-correcting codes) simultaneously
-- **Post-quantum signatures** — SLH-DSA-SHAKE-256s (FIPS 205, hash-based) and single-use Lamport one-time signatures
+- **Triple-hybrid PQC KEM** — X25519 + ML-KEM-1024 (FIPS 203) + HQC-256: an attacker must break three unrelated mathematical families (elliptic curves, module lattices, error-correcting codes) simultaneously
+- **Post-quantum signatures** — SLH-DSA-SHAKE-256s (FIPS 205, hash-based), ML-DSA-87 (FIPS 204, lattice, Category 5) and single-use Lamport one-time signatures
 - **Dual-primitive hashing** — SHA3-512 ⊕ BLAKE3-512 everywhere a single hash would do; collision resistance survives a breakthrough in either
 - **Unconditional MACs** — Wegman–Carter over GF(2²⁵⁶) with information-theoretic 2⁻²⁵⁶ forgery bounds
 - **Cold vault** — one-time pad (perfect secrecy), Shamir 3-of-5 threshold sharing, multipass shred with fsync
@@ -76,8 +76,8 @@ No cloud. No third-party trust. No single mathematical assumption your security 
 | **L4** | True entropy | 5-source XOR → SHA3-512 sponge, CHSH/BB84 QBER gate | Information-theoretic unpredictability |
 | **L5** | Hashing | SHA3-512 ⊕ BLAKE3-512 dual digest | Multi-foundation collision resistance |
 | **L6** | Passwords & KDF | Argon2id → scrypt → HMAC-SHA3-512 pepper cascade | Zero-knowledge, hardware-bound |
-| **L7** | PQC signatures | SLH-DSA-SHAKE-256s, Lamport OTS | Hash-based, quantum-safe |
-| **L8** | Key exchange | X25519 + FrodoKEM-1344 + HQC-256 triple hybrid | Three unrelated math families |
+| **L7** | PQC signatures | SLH-DSA-SHAKE-256s (FIPS 205), ML-DSA-87 (FIPS 204), Lamport OTS | Hash-based + lattice, quantum-safe |
+| **L8** | Key exchange | X25519 + ML-KEM-1024 (FIPS 203) + HQC-256 triple hybrid | Three unrelated math families |
 | **L9** | At-rest & time-lock | OTP, Shamir K-of-N, LUKS2 detached header, VDF | Perfect secrecy; tamper-destroyed keys |
 | **L10** | Custody & ZK | GF(2²⁵⁶) Wegman–Carter MAC, Shamir, ZK quorum | 2⁻²⁵⁶ forgery; K−1 shares leak 0 bits |
 
@@ -85,11 +85,11 @@ No cloud. No third-party trust. No single mathematical assumption your security 
 
 | Crate | Layer | Role |
 |-------|-------|------|
-| **omega-proto** | — | OMG2 wire protocol: authenticated UDS frames, WC'86 ring MAC |
+| **omega-proto** | — | OMG3 wire protocol: authenticated UDS frames, WC'86 ring MAC, monotonic replay counter |
 | **omega-entropyd** | L1/L4 | 5-source entropy pool, SHA3-512 sponge, CHSH/BB84 gate |
 | **omega-authd** | L2/L6 | Cascaded KDF (Argon2id → scrypt → HMAC-SHA3-512), FIDO2/WebAuthn |
 | **omega-vaultd** | L3/L9/L10 | Vault library: OTP XOR, Shamir split/recover, multipass shred¹ |
-| **omega-pqcd** | L5/L7/L8 | FrodoKEM + HQC + X25519 KEM, SLH-DSA, Lamport, XChaCha cascade |
+| **omega-pqcd** | L5/L7/L8 | ML-KEM-1024 + HQC + X25519 KEM, SLH-DSA, ML-DSA-87, Lamport, XChaCha cascade |
 | **omega-gatewayd** | L8 | HTTP/WS + UDS frontend, capability tokens (15-min TTL) |
 | **omega-hailod** | L3 | Hailo-8 DFC side-channel monitoring daemon |
 | **omega-dioded** | L0 | Unidirectional optical data diode (TX-only, GPIO 14) |

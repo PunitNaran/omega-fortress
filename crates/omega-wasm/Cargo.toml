@@ -22,7 +22,7 @@ getrandom = { version = "0.2", features = ["js"] }
 getrandom-wasm = { package = "getrandom", version = "0.4", features = ["wasm_js"] }
 rand = "0.8"
 # Core crypto — pure-Rust only (oqs C deps stay in the native gateway layer)
-# ponytail: FrodoKEM/HQC/SLH-DSA need emscripten for wasm; they run in the
+# ponytail: ML-KEM/HQC/SLH-DSA need emscripten for wasm; they run in the
 # native omega-gatewayd daemon, not in the browser bundle.
 omega-proto    = { path = "../omega-proto" }
 omega-vaultd   = { path = "../omega-vaultd" }

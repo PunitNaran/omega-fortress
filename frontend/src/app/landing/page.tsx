@@ -81,7 +81,7 @@ export default function LandingPage() {
               <Icon name="lock" size={24} />
             </div>
             <h3>Post-Quantum Crypto</h3>
-            <p>X25519 + FrodoKEM-1344 + HQC-256 triple-hybrid KEM. SLH-DSA-SHAKE-256s signatures. XChaCha20-Poly1305 → AES-256-GCM cascade AEAD.</p>
+            <p>X25519 + ML-KEM-1024 (FIPS 203) + HQC-256 triple-hybrid KEM. SLH-DSA-SHAKE-256s + ML-DSA-87 (FIPS 204) signatures. XChaCha20-Poly1305 → AES-256-GCM cascade AEAD.</p>
           </div>
           
           <div className="feature-card">

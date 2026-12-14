@@ -6,3 +6,5 @@ edition.workspace = true
 [dependencies]
 sha3 = "0.10"
 libc = "0.2"
+getrandom = "0.2"
+zeroize = "1"

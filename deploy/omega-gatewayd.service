@@ -1,6 +1,6 @@
 [Unit]
 Description=OMEGA-FORTRESS vault gateway (Pi 5 enclave)
-After=network.target
+After=network.target omega-authd.service
 Wants=network.target
 
 [Service]
@@ -22,6 +22,10 @@ ProtectKernelTunables=yes
 ProtectKernelModules=yes
 ProtectControlGroups=yes
 PrivateTmp=yes
+# v3.0: /run/omega is tmpfs — the shared IPC secret (ipc.secret) lives here
+# and is wiped on every boot, so a leaked secret is useless after reboot.
+RuntimeDirectory=omega
+RuntimeDirectoryMode=0755
 LimitMEMLOCK=infinity
 CPUAffinity=0 1 2 3
 # --- End Layer 2 -----------------------------------------------------------

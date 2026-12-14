@@ -1,6 +1,6 @@
 "use client";
-// PQC Tunnel — FrodoKEM-1344 + HQC-256 KEM handshake and the XChaCha20→AES-256-GCM
-// cascade seal. ENCLAVE-ONLY: the oqs C-libs (FrodoKEM/HQC/SLH-DSA) cannot compile to
+// PQC Tunnel — ML-KEM-1024 + HQC-256 KEM handshake and the XChaCha20→AES-256-GCM
+// cascade seal. ENCLAVE-ONLY: the oqs C-libs (ML-KEM/HQC/SLH-DSA) cannot compile to
 // wasm32-unknown-unknown, so this page must run against the Pi 5 gateway. In LOCAL WASM
 // mode the controls are disabled and a note explains why (the Engine Mode Switcher up top
 // is the only way to reach this page's real path).
@@ -23,7 +23,7 @@ export default function PqcTunnelPage() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   // KEM handshake result (includes the recipient's public keys — the verification side)
-  const [kem, setKem] = useState<{ sender_output: Uint8Array; shared_secret_sha3: string; key_size_bits: number; x25519_pk: Uint8Array; frodo_pk: Uint8Array; hqc_pk: Uint8Array } | null>(null);
+  const [kem, setKem] = useState<{ sender_output: Uint8Array; shared_secret_sha3: string; key_size_bits: number; x25519_pk: Uint8Array; mlkem_pk: Uint8Array; hqc_pk: Uint8Array } | null>(null);
   // Cascade seal result
   const [seal, setSeal] = useState<{ blob: Uint8Array; layers: string[] } | null>(null);
   // Message to seal
@@ -53,7 +53,7 @@ export default function PqcTunnelPage() {
         shared_secret_sha3: j.shared_secret_sha3,
         key_size_bits: j.key_size_bits,
         x25519_pk: b64d(j.x25519_pk),
-        frodo_pk: b64d(j.frodo_pk),
+        mlkem_pk: b64d(j.mlkem_pk),
         hqc_pk: b64d(j.hqc_pk),
       });
     } catch (e) { setErr(String(e)); }
@@ -80,7 +80,7 @@ export default function PqcTunnelPage() {
       <h1>PQC Tunnel — KEM + Cascade Seal</h1>
       {needEnclave ? (
         <div className="badge warn" style={{ marginBottom: ".6rem" }}>
-          <Icon name="alert" size={13} /> Enclave required — FrodoKEM/HQC/SLH-DSA are C-libs (oqs) and cannot be wasm32.
+          <Icon name="alert" size={13} /> Enclave required — ML-KEM/HQC/SLH-DSA are C-libs (oqs) and cannot be wasm32.
           {B ? " Switch to ENCLAVE above." : " Set NEXT_PUBLIC_PI5_GATEWAY_URL."}
         </div>
       ) : (
@@ -92,7 +92,7 @@ export default function PqcTunnelPage() {
 
       <div className="grid2">
         <div className="card">
-          <h2>Hybrid KEM handshake (FrodoKEM-1344 ⊕ HQC-256)</h2>
+          <h2>Hybrid KEM handshake (ML-KEM-1024 ⊕ HQC-256)</h2>
           <div className="row">
             <button className="btn pri" onClick={kemHandshake} disabled={busy || needEnclave}>
               <Icon name="link" size={15} /> {busy ? "…" : "Handshake (enclave)"}
@@ -108,7 +108,7 @@ export default function PqcTunnelPage() {
               <div className="card" style={{ marginTop: ".6rem" }}>
                 <div className="dim">Recipient public keys — the verification side (publish these)</div>
                 <KeyInspector label={`X25519 (${kem.x25519_pk.length}B)`} value={kem.x25519_pk} />
-                <KeyInspector label={`FrodoKEM-1344 (${kem.frodo_pk.length}B)`} value={kem.frodo_pk} />
+                <KeyInspector label={`ML-KEM-1024 (${kem.mlkem_pk.length}B)`} value={kem.mlkem_pk} />
                 <KeyInspector label={`HQC-256 (${kem.hqc_pk.length}B)`} value={kem.hqc_pk} />
               </div>
             </>

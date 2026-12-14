@@ -419,26 +419,33 @@ pub struct KemResp {
     key_size_bits: u32,
     /// Recipient public keys (b64) so the client can verify the handshake.
     x25519_pk: String,
-    frodo_pk: String,
+    mlkem_pk: String,
     hqc_pk: String,
 }
 
 pub async fn kem_handshake(
     State(app): State<App>,
-) -> Json<KemResp> {
-    let (secret, out) = omega_pqcd::kem::encapsulate(&app.recipient_keys);
+) -> Result<Json<KemResp>, (axum::http::StatusCode, Json<serde_json::Value>)> {
+    let e = |m: &str| (
+        axum::http::StatusCode::BAD_REQUEST,
+        Json(serde_json::json!({ "error": m })),
+    );
+    let Some((secret, out)) = omega_pqcd::kem::encapsulate(&app.recipient_keys) else {
+        return Err(e("KEM encapsulation failed — fail-closed"));
+    };
     let wire = omega_pqcd::kem::sender_output_bytes(&out);
-    // The shared secret is 64 bytes (32 per KEM, XORed via SHA3-512).
+    // The combined shared secret is 32 bytes (SHA3-512 over all three KEM
+    // outputs, truncated); the SHA3-512 digest of it is exposed for display.
     let sha3 = sha3::Sha3_512::digest(&secret[..]);
     let x25519_pub = app.recipient_keys.x25519_pk();
-    Json(KemResp {
+    Ok(Json(KemResp {
         sender_output: b64(&wire),
         shared_secret_sha3: hex(&sha3),
         key_size_bits: 256,
         x25519_pk: b64(&x25519_pub),
-        frodo_pk: b64(app.recipient_keys.frodo_pk()),
+        mlkem_pk: b64(app.recipient_keys.mlkem_pk()),
         hqc_pk: b64(app.recipient_keys.hqc_pk()),
-    })
+    }))
 }
 
 // ─── 11. POST /api/v1/pqc/cascade-seal ────────────────────────────────────
@@ -699,7 +706,7 @@ pub async fn telemetry_loop(mut ws: WebSocket) {
     }
 }
 
-// ─── 15. POST /api/v1/pqc/sign-falcon ───────────────────────────────────────
+// ─── 15. POST /api/v1/pqc/sign-falcon (v3.0: ML-DSA-87, FIPS 204) ──────────
 
 #[derive(Deserialize)]
 pub struct FalconReq {
@@ -720,11 +727,11 @@ pub async fn falcon_sign(
         Json(serde_json::json!({ "error": m })),
     );
     let msg = b64_dec(&req.digest).map_err(|m| e(&m))?;
-    let (sk, _pk) = omega_pqcd::falcon::keygen();
-    let sig = omega_pqcd::falcon::sign(&sk, &msg);
+    let (sk, _pk) = omega_pqcd::mldsa::keygen();
+    let sig = omega_pqcd::mldsa::sign(&sk, &msg);
     Ok(Json(FalconResp {
         signature: b64(&sig),
-        algorithm: "falcon-512".into(),
+        algorithm: "ml-dsa-87".into(),
     }))
 }
 
@@ -733,7 +740,7 @@ pub async fn falcon_sign(
 #[derive(Deserialize)]
 pub struct XwingReq {
     ecdh: String,     // 32B b64
-    frodo_ss: String,  // b64
+    mlkem_ss: String,  // b64
     hqc_ss: String,    // b64
 }
 
@@ -750,13 +757,13 @@ pub async fn xwing_combine(
         Json(serde_json::json!({ "error": m })),
     );
     let ecdh = b64_dec(&req.ecdh).map_err(|m| e(&m))?;
-    let frodo = b64_dec(&req.frodo_ss).map_err(|m| e(&m))?;
+    let mlkem = b64_dec(&req.mlkem_ss).map_err(|m| e(&m))?;
     let hqc = b64_dec(&req.hqc_ss).map_err(|m| e(&m))?;
     if ecdh.len() != 32 {
         return Err(e("ecdh must be 32 bytes"));
     }
     let ecdh_arr: [u8; 32] = ecdh.try_into().unwrap();
-    let combined = omega_pqcd::xwing::xwing_combine(&ecdh_arr, &frodo, &hqc);
+    let combined = omega_pqcd::xwing::xwing_combine(&ecdh_arr, &mlkem, &hqc);
     Ok(Json(XwingResp {
         combined_key: hex(&combined),
     }))
