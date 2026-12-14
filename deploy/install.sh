@@ -21,7 +21,7 @@ fi
 
 # 2. Copy the 7 unit files.
 for unit in omega-vaultd omega-entropyd omega-authd omega-hailod \
-            omega-dioded omega-tamperd; do
+            omega-dioded omega-tamperd omega-gatewayd; do
   install -m 0644 -o root -g root "${unit}.service" "${UNIT_DIR}/${unit}.service"
 done
 
@@ -29,7 +29,7 @@ done
 # repo root and the 7 binaries are in target/release/).
 if [[ -d target/release ]]; then
   for bin in omega-vaultd omega-entropyd omega-authd omega-hailod \
-            omega-dioded omega-tamperd omega-pqcd; do
+            omega-dioded omega-tamperd omega-pqcd omega-gatewayd; do
     if [[ -f "target/release/${bin}" ]]; then
       install -m 0755 -o root -g root "target/release/${bin}" "${BIN_DIR}/${bin}"
     fi
@@ -50,7 +50,8 @@ else
 fi
 
 # 4. Reload + enable in dependency order. tamperd is first (it can kill the
-# rest); entropyd next (everything else needs it); then the consumers.
+# rest); entropyd next (everything else needs it); then the consumers;
+# gatewayd last (it is the HTTP/WS frontend).
 systemctl daemon-reload
 systemctl enable --now omega-tamperd.service
 systemctl enable --now omega-entropyd.service
@@ -58,6 +59,7 @@ systemctl enable --now omega-vaultd.service
 systemctl enable --now omega-authd.service
 systemctl enable --now omega-hailod.service
 systemctl enable --now omega-dioded.service
+systemctl enable --now omega-gatewayd.service
 
 echo
 echo "PI5-OMEGA-VAULT deployed. Status:"

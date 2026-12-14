@@ -53,6 +53,27 @@ docker:
 	@echo "==> Image: omegafortress:latest"
 
 # ----------------------------------------------------------------------------
+# Pi 5 deploy (run from repo root; requires SSH key access to the Pi)
+#   make deploy  rsync repo + build release on the Pi, install units + site
+# ----------------------------------------------------------------------------
+.PHONY: deploy
+PI5 ?= punit@192.168.1.214
+PI5_DIR ?= /home/dietpi/omegavault
+
+deploy:
+	@echo "==> Shipping source to $(PI5)..."
+	rsync -az --delete --exclude target --exclude node_modules --exclude frontend/out \
+	  --exclude .git $(ROOT)/ $(PI5):$(PI5_DIR)/
+	@echo "==> Building release + static site on the Pi..."
+	ssh $(PI5) 'cd $(PI5_DIR) && cargo build --release && cd frontend && npm ci && npm run build'
+	@echo "==> Installing daemons + site on the Pi..."
+	ssh $(PI5) 'cd $(PI5_DIR)/deploy && sudo bash install.sh && \
+	  sudo rm -rf /var/www/omegavault && sudo mkdir -p /var/www/omegavault && \
+	  sudo cp -r $(PI5_DIR)/frontend/out/. /var/www/omegavault/ && \
+	  sudo systemctl restart omega-gatewayd'
+	@echo "==> Deployed. Verify: ssh $(PI5) 'systemctl status omega-gatewayd'"
+
+# ----------------------------------------------------------------------------
 # Tests
 # ----------------------------------------------------------------------------
 .PHONY: test-rust

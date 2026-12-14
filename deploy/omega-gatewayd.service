@@ -6,10 +6,11 @@ Wants=network.target
 [Service]
 Type=simple
 User=omegavault
+Group=omegavault
 WorkingDirectory=/home/dietpi/omegavault
 Environment=OMEGA_GW_ADDR=0.0.0.0:8443
 Environment=LIBCLANG_PATH=/usr/lib/llvm-19/lib
-ExecStart=/home/dietpi/omegavault/target/release/omega-gatewayd
+ExecStart=/usr/local/bin/omega-gatewayd
 Restart=on-failure
 RestartSec=3
 
