@@ -98,7 +98,7 @@ No cloud. No third-party trust. No single mathematical assumption your security 
 | **omega-wasm** | — | Browser enclave: the full crypto surface compiled to WebAssembly |
 | **omega-ffi** | — | FFI bindings for embedding the primitives |
 
-> ¹ `omega-vaultd`'s primitives are linked into `omega-gatewayd` and exercised in-process; the standalone vaultd daemon unit is a scaffold awaiting its UDS service loop.
+> ¹ `omega-vaultd`'s primitives are linked into `omega-gatewayd` and exercised in-process; the standalone vaultd daemon serves OTP seal/open, Shamir split/reconstruct, and pad shred over its own UDS (`/run/omega/vaultd.sock`).
 
 ## Quick start
 
@@ -218,7 +218,7 @@ The tamper front-end is a breadboard build (Teensy 3.6 ADC → 4 digital lines �
 | WASM console, 12 pages, standalone mode | ✅ |
 | Tamper GPIO quorum + BLKDISCARD kill-plan | ✅ code, ⬜ sensors not yet wired |
 | QRNG / IIO shot-noise entropy sources | ⬜ hardware pending (code paths live, degrade gracefully) |
-| Standalone vaultd daemon (UDS service loop) | ⬜ scaffold — primitives already served in-process by gatewayd |
+| Standalone vaultd daemon (UDS service loop) | ✅ — OTP seal/open, Shamir split/reconstruct, pad shred over `/run/omega/vaultd.sock` |
 
 ## Contributing
 

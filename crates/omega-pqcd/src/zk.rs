@@ -75,6 +75,9 @@ fn decompress(b: &[u8; 32]) -> Option<EdwardsPoint> {
 
 /// Prover: build a Schnorr proof of knowledge of `secret` (a 32-byte seed)
 /// for `target`. `nonce` is a fresh 32-byte random value (replay protection).
+// X / R are the standard Schnorr point notation (public key / commitment);
+// keeping the textbook capitals reads better than renaming to x/r.
+#[allow(non_snake_case)]
 pub fn prove(secret: &[u8; 32], target: &[u8; 32], nonce: &[u8; 32]) -> ZkProof {
     let x = seed_to_scalar(secret);
     let r = seed_to_scalar(nonce);
@@ -99,6 +102,7 @@ pub fn prove(secret: &[u8; 32], target: &[u8; 32], nonce: &[u8; 32]) -> ZkProof 
 
 /// Verifier: check a Schnorr proof. Recomputes the challenge from the public
 /// values and verifies `z·G == R + c·X`.
+#[allow(non_snake_case)] // R / X: standard Schnorr point notation
 pub fn verify(proof: &ZkProof) -> bool {
     // Recompute the challenge from R, X, target.
     let c_bytes = dom(b"zk-c", &[&proof.commitment, &proof.public_key, &proof.target]);
