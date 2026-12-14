@@ -22,3 +22,4 @@ hmac = "0.12"
 rand = "0.8"
 p256 = { version = "0.13", features = ["ecdh"] }
 signature = "2"
+spake2 = "0.4.0"

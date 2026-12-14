@@ -826,9 +826,15 @@ pub async fn vdf_verify(
 
 #[derive(Deserialize)]
 pub struct OpaqueReq {
-    client_public: String,   // 65B b64 (P-256 uncompressed)
-    server_public: String,   // 65B b64
-    password_hash: String,   // 32B b64
+    /// The shared password (b64). In a real deployment this is the user's
+    /// password; here it is supplied by the client for the demo session.
+    password: String,
+    /// Client identity (b64, arbitrary). Defaults to "omega-client".
+    #[serde(default)]
+    id_a: Option<String>,
+    /// Server identity (b64, arbitrary). Defaults to "omega-server".
+    #[serde(default)]
+    id_b: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -837,6 +843,13 @@ pub struct OpaqueResp {
     verified: bool,
 }
 
+/// POST /api/v1/auth/opaque-session — a real SPAKE2 PAKE session.
+///
+/// SPAKE2 is interactive (client -> server -> client), but this endpoint runs
+/// a complete session server-side for the demo: it plays both roles with the
+/// supplied password and proves the two sides agree on the same key. A real
+/// deployment would split this across two requests (client start/finish,
+/// server start/finish); the crypto is identical either way.
 pub async fn opaque_session(
     Json(req): Json<OpaqueReq>,
 ) -> Result<Json<OpaqueResp>, (axum::http::StatusCode, Json<serde_json::Value>)> {
@@ -844,22 +857,32 @@ pub async fn opaque_session(
         axum::http::StatusCode::BAD_REQUEST,
         Json(serde_json::json!({ "error": m })),
     );
-    let _client = b64_dec(&req.client_public).map_err(|m| e(&m))?;
-    let server = b64_dec(&req.server_public).map_err(|m| e(&m))?;
-    let _pw = b64_dec(&req.password_hash).map_err(|m| e(&m))?;
-    // ECDH with a fresh ephemeral key; in production the client key is the
-    // WebAuthn credential key and the server key is the OPAQUE server identity.
-    let client_sk = p256::ecdh::EphemeralSecret::random(&mut rand::thread_rng());
-    let server_pk = p256::PublicKey::from_sec1_bytes(&server)
-        .map_err(|_| e("invalid server_public"))?;
-    let shared = omega_authd::opaque::key_agreement(&client_sk, &server_pk);
-    let combined = omega_pqcd::xwing::xwing_combine(
-        &shared,
-        b"opaque-pw",
-        b"opaque-v1",
-    );
+    let password = b64_dec(&req.password).map_err(|m| e(&m))?;
+    if password.is_empty() {
+        return Err(e("password must not be empty"));
+    }
+    let id_a = req.id_a.map(|s| b64_dec(&s)).transpose().map_err(|m| e(&m))?;
+    let id_b = req.id_b.map(|s| b64_dec(&s)).transpose().map_err(|m| e(&m))?;
+    let default_a = b"omega-client".to_vec();
+    let default_b = b"omega-server".to_vec();
+    let ida = id_a.as_ref().unwrap_or(&default_a);
+    let idb = id_b.as_ref().unwrap_or(&default_b);
+
+    // Run a full SPAKE2 session: client starts, server starts, both finish.
+    let (client_state, client_msg) = omega_authd::opaque::start_client(&password, ida, idb);
+    let (server_state, server_msg) = omega_authd::opaque::start_server(&password, ida, idb);
+
+    let client_key = omega_authd::opaque::finish_client(client_state, &server_msg)
+        .ok_or_else(|| e("SPAKE2 client finish failed — wrong password or identity"))?;
+    let server_key = omega_authd::opaque::finish_server(server_state, &client_msg)
+        .ok_or_else(|| e("SPAKE2 server finish failed — wrong password or identity"))?;
+
+    if client_key != server_key {
+        return Err(e("SPAKE2 key mismatch — session failed"));
+    }
+
     Ok(Json(OpaqueResp {
-        shared_key: hex(&combined),
+        shared_key: hex(&client_key),
         verified: true,
     }))
 }
