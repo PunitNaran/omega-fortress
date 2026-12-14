@@ -868,10 +868,10 @@ pub async fn opaque_session(
 
 #[derive(Deserialize)]
 pub struct ZkVerifyReq {
-    commitment: String, // 32B b64
-    response: String,   // 32B b64
-    target: String,     // 32B b64
-    challenge: String,   // 32B b64
+    commitment: String, // 32B b64 — R = r·G
+    response: String,   // 32B b64 — z = r + c·x
+    public_key: String, // 32B b64 — X = x·G (custodian identity)
+    target: String,     // 32B b64 — the public target being proven
 }
 
 #[derive(Serialize)]
@@ -888,16 +888,22 @@ pub async fn zk_verify(
     );
     let commitment = b64_dec(&req.commitment).map_err(|m| e(&m))?;
     let response = b64_dec(&req.response).map_err(|m| e(&m))?;
+    let public_key = b64_dec(&req.public_key).map_err(|m| e(&m))?;
     let target = b64_dec(&req.target).map_err(|m| e(&m))?;
-    let challenge = b64_dec(&req.challenge).map_err(|m| e(&m))?;
-    if commitment.len() != 32 || response.len() != 32 || target.len() != 32 || challenge.len() != 32 {
+    if commitment.len() != 32
+        || response.len() != 32
+        || public_key.len() != 32
+        || target.len() != 32
+    {
         return Err(e("all fields must be 32 bytes"));
     }
     let proof = omega_pqcd::zk::ZkProof {
         commitment: commitment.try_into().unwrap(),
+        challenge: [0u8; 32], // recomputed inside verify()
         response: response.try_into().unwrap(),
+        public_key: public_key.try_into().unwrap(),
         target: target.try_into().unwrap(),
     };
-    let valid = omega_pqcd::zk::verify(&proof, &challenge.try_into().unwrap());
+    let valid = omega_pqcd::zk::verify(&proof);
     Ok(Json(ZkVerifyResp { valid }))
 }

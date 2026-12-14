@@ -18,6 +18,7 @@ sha3 = "0.10"
 signature = "2"
 slh-dsa = "0.2.0"
 x25519-dalek = { version = "3.0.0", features = ["static_secrets", "getrandom"] }
+curve25519-dalek = "5.1.0"
 # v3.0 PQC alignment: X25519 + ML-KEM-1024 (FIPS 203) + HQC-256, ML-DSA-87 (FIPS 204).
 oqs = { version = "0.11", features = ["ml_kem", "hqc", "ml_dsa"] }
 zeroize = "1"

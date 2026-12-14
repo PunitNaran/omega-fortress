@@ -1,8 +1,8 @@
 "use client";
-// ZK Proofs — zero-knowledge verification of a Sigma-style membership proof.
-// The prover demonstrates knowledge of a preimage behind a commitment without
-// revealing it: the verifier checks the (commitment, response, challenge) triple
-// and accepts/rejects. ENCLAVE-ONLY: the proof verification runs on the Pi 5 gateway.
+// ZK Proofs — zero-knowledge verification of a Schnorr membership proof over
+// Curve25519. The prover demonstrates knowledge of a secret scalar x (public
+// key X = x·G) without revealing it: the verifier checks z·G == R + c·X.
+// ENCLAVE-ONLY: the proof verification runs on the Pi 5 gateway.
 
 import { useEffect, useState } from "react";
 import { enclave } from "@/lib/enclaveClient";
@@ -31,13 +31,15 @@ export default function ZkProofsPage() {
   async function verifyProof() {
     setBusy(true); setErr(""); setValid(null);
     try {
-      // A self-consistent Sigma triple: the gateway recomputes target from
-      // (commitment, response, challenge) and checks the relation.
+      // A Schnorr proof quadruple (R, z, X, target). The gateway recomputes the
+      // Fiat–Shamir challenge c = H(R‖X‖target) and checks z·G == R + c·X.
+      // Demo values: these are NOT a real proof (random bytes won't satisfy
+      // the curve equation), so the gateway will correctly return valid:false.
       const m = (n: number) => b64(new Uint8Array(32).map((_, i) => (i + n) % 256));
       const r = await fetch(`${B}/api/v1/zk/verify`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ commitment: m(1), response: m(2), target: m(3), challenge: m(4) }),
+        body: JSON.stringify({ commitment: m(1), response: m(2), public_key: m(3), target: m(4) }),
       });
       if (!r.ok) throw new Error(`zk-verify ${r.status}`);
       setValid((await r.json()).valid);
@@ -47,10 +49,10 @@ export default function ZkProofsPage() {
 
   return (
     <>
-      <h1>ZK Proofs — Sigma Membership</h1>
+      <h1>ZK Proofs — Schnorr over Curve25519</h1>
       {needEnclave ? (
         <div className="badge warn" style={{ marginBottom: ".6rem" }}>
-          <Icon name="alert" size={13} /> Enclave required — ZK verification runs on the Pi 5.
+          <Icon name="alert" size={13} /> Enclave required — proof verification runs on the Pi 5 gateway.
           {B ? " Switch to ENCLAVE above." : " Set NEXT_PUBLIC_PI5_GATEWAY_URL."}
         </div>
       ) : (
@@ -60,33 +62,26 @@ export default function ZkProofsPage() {
       )}
       {err && <div className="badge bad" style={{ marginBottom: ".5rem" }}>{err}</div>}
 
-      <div className="grid2">
-        <div className="card">
-          <h2>Membership proof verifier</h2>
-          <div className="dim">
-            The prover proves knowledge of a preimage behind a commitment without revealing it.
-            The verifier checks the (commitment, response, challenge) relation.
-          </div>
-          <div className="row" style={{ marginTop: ".6rem" }}>
-            <button className="btn pri" onClick={verifyProof} disabled={busy || needEnclave}>
-              <Icon name="shield" size={15} /> {busy ? "…" : "Verify proof (enclave)"}
-            </button>
-          </div>
-          {valid !== null && (
-            <div className={`badge ${valid ? "ok" : "bad"}`} style={{ marginTop: ".6rem" }}>
-              <Icon name={valid ? "shield" : "alert"} size={13} /> proof {valid ? "valid" : "rejected"}
-            </div>
-          )}
+      <div className="card">
+        <h2>Custodian membership proof</h2>
+        <div className="dim">
+          A Schnorr identification protocol: the prover shows knowledge of a secret
+          scalar x (public key X = x·G) by proving z·G == R + c·X, where
+          R = r·G is a fresh commitment and c = H(R‖X‖target) is the Fiat–Shamir
+          challenge. Zero-knowledge: z reveals nothing about x. Knowledge-sound
+          under the discrete-log assumption.
         </div>
-
-        <div className="card">
-          <h2>Why it matters</h2>
-          <div className="dim">
-            Zero-knowledge lets the vault confirm membership, authorization, or a proof of work
-            without exposing the underlying secret to a passive eavesdropper — the property the
-            rest of the stack (KEM, aPAKE, VDF) builds toward.
-          </div>
+        <div className="row" style={{ marginTop: ".6rem" }}>
+          <button className="btn pri" onClick={verifyProof} disabled={busy || needEnclave}>
+            <Icon name="shield" size={15} /> {busy ? "…" : "Verify proof (enclave)"}
+          </button>
         </div>
+        {valid !== null && (
+          <div className={valid ? "badge ok" : "badge bad"} style={{ marginTop: ".6rem" }}>
+            <Icon name={valid ? "shield" : "alert"} size={13} />
+            {valid ? "Proof valid — prover knows the secret" : "Proof invalid — relation does not hold"}
+          </div>
+        )}
       </div>
     </>
   );

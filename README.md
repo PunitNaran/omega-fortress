@@ -36,7 +36,7 @@ No cloud. No third-party trust. No single mathematical assumption your security 
 - **Physical tamper quorum** — 4 GPIO channels (case-open, Hall, break-beam, sound) with a 2-of-4 threshold and a <5 ms kill-plan (SIGKILL daemons → discard header)
 - **Memory hardening** — every daemon `mlockall()`s its keys, runs as a dedicated UID under seccomp/`NoNewPrivileges`/`MemoryDenyWriteExecute`, and zeroizes heap buffers on drop
 - **Browser enclave** — the full crypto surface compiles to WASM; secrets zeroize on route leave; strict CSP (`script-src 'self' 'wasm-unsafe-eval'`)
-- **9-page interactive console** — entropy lab, password/KDF workbench, cold vault, PQC tunnel, signature lab, ratchet comms, time-capsule VDF, ZK quorum prover, live Pi 5 hardware telemetry
+- **9-page interactive console** — entropy lab, password/KDF workbench, cold vault, PQC tunnel, signature lab, ratchet comms, time-capsule time-lock, Schnorr ZK prover, live Pi 5 hardware telemetry
 
 ## Architecture
 
@@ -78,8 +78,8 @@ No cloud. No third-party trust. No single mathematical assumption your security 
 | **L6** | Passwords & KDF | Argon2id → scrypt → HMAC-SHA3-512 pepper cascade | Zero-knowledge, hardware-bound |
 | **L7** | PQC signatures | SLH-DSA-SHAKE-256s (FIPS 205), ML-DSA-87 (FIPS 204), Lamport OTS | Hash-based + lattice, quantum-safe |
 | **L8** | Key exchange | X25519 + ML-KEM-1024 (FIPS 203) + HQC-256 triple hybrid | Three unrelated math families |
-| **L9** | At-rest & time-lock | OTP, Shamir K-of-N, LUKS2 detached header, VDF | Perfect secrecy; tamper-destroyed keys |
-| **L10** | Custody & ZK | GF(2²⁵⁶) Wegman–Carter MAC, Shamir, ZK quorum | 2⁻²⁵⁶ forgery; K−1 shares leak 0 bits |
+| **L9** | At-rest & time-lock | OTP, Shamir K-of-N, LUKS2 detached header, sequential time-lock | Perfect secrecy; tamper-destroyed keys |
+| **L10** | Custody & ZK | GF(2²⁵⁶) Wegman–Carter MAC, Shamir, Schnorr ZK over Curve25519 | 2⁻²⁵⁶ forgery; K−1 shares leak 0 bits; ZK knowledge-sound under DL |
 
 ### The 12 crates
 
@@ -159,8 +159,8 @@ Twelve pages, all running the WASM enclave locally:
 | `/pqc-tunnel` | Triple-hybrid KEM keypairs, cascade file encryptor |
 | `/signatures` | SLH-DSA + Lamport generator/verifier, dual-digest hasher |
 | `/ratchet-comms` | PQ-MLS group channel with per-message ratcheting |
-| `/time-capsule` | Wesolowski VDF dead-man's switch |
-| `/zk-proofs` | ZK custodian-membership prover |
+| `/time-capsule` | Sequential SHA3-512 time-lock dead-man's switch |
+| `/zk-proofs` | Schnorr ZK custodian-membership prover (Curve25519) |
 | `/pi5-hardware` | Live NPU/GPIO/diode telemetry over WebSocket |
 | `/settings` | Gateway connection + enclave mode |
 

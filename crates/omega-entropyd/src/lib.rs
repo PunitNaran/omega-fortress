@@ -148,7 +148,6 @@ pub fn harvest_with_sources(n: usize) -> (Vec<u8>, Vec<String>) {
 /// ANU free tier: 100,000 bits/day, no API key required for the basic endpoint.
 fn anu_qrng_fetch(want: usize) -> Option<Vec<u8>> {
     use std::io::{BufRead, BufReader, Write};
-    use std::net::TcpStream;
     use std::time::Duration;
 
     let addr = "qrng.anu.edu.au:80";
