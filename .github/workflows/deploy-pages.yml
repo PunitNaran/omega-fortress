@@ -44,6 +44,12 @@ jobs:
           rustup default 1.96.0
           rustup target add wasm32-unknown-unknown aarch64-unknown-linux-gnu
 
+      # ubuntu-26.04 ships libclang 20/21/22; clang-sys picks the highest (22),
+      # whose AST change breaks bindgen 0.71.1 (oqs-sys) -> opaque OQS_SIG, E0080.
+      # Pin clang-sys to libclang 21, which bindgen 0.71.1 handles correctly.
+      - name: Pin libclang for bindgen
+        run: echo "LIBCLANG_PATH=/usr/lib/x86_64-linux-gnu/libclang-21.so.21" >> "$GITHUB_ENV"
+
       - name: Rust workspace KAT suite
         working-directory: .
         run: cargo test --workspace
