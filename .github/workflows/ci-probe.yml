@@ -9,15 +9,14 @@ jobs:
         run: rustup default 1.96.0
       - name: Probe liboqs layout
         run: |
-          cargo build -p omega-pqcd 2>&1 | tail -3
+          cargo build -p omega-pqcd 2>&1 | tail -5
           D=$(find target -path '*oqs-sys*' -name sig_bindings.rs | head -1)
           echo "bindings: $D"
           grep -o 'size_of::<OQS_SIG>() - [0-9]*usize' "$D" || true
-          grep -c 'pub struct OQS_SIG' "$D" || true
-          echo "--- clang info"
+          echo "--- clang"
           clang --version | head -1
-          echo "--- system liboqs?"
+          echo "--- system liboqs"
           pkg-config --modversion liboqs 2>&1 || true
           ls /usr/include/oqs 2>&1 || true
-          echo "--- runner arch"
-          uname -m; nproc
+          echo "--- runner"
+          uname -m; nproc; gcc --version | head -1
