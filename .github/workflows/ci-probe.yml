@@ -15,17 +15,13 @@ jobs:
           cargo build -p omega-pqcd 2>&1 | tail -2
           OUT=$(find target -path '*oqs-sys*' -name sig_bindings.rs | head -1 | xargs dirname)
           INC="$OUT/include"
-          echo "=== exact oqs-sys builder args"
-          bindgen --default-enum-style rust --size_t-is-usize --use-core --ctypes-prefix '::libc' \
+          echo "=== bindgen with size_t_is_usize as clang arg"
+          bindgen --default-enum-style rust --use-core --ctypes-prefix '::libc' \
             --allowlist-type 'OQS_SIG.*' --allowlist-function 'OQS_SIG.*' --allowlist-var 'OQS_SIG.*' \
             --blocklist-type 'OQS_SIG_STFL.*' --blocklist-function 'OQS_SIG_STFL.*' --blocklist-var 'OQS_SIG_STFL.*' \
-            "$INC/oqs/sig.h" -- -I "$INC" >/tmp/out.rs 2>/tmp/err.txt
+            "$INC/oqs/sig.h" -- -I "$INC" -Dsize_t_is_usize >/tmp/out.rs 2>/tmp/err.txt
           echo "exit=$?"
           echo "--- struct:"
           grep -A8 'pub struct OQS_SIG {' /tmp/out.rs | head -10
           echo "--- stderr:"
-          head -30 /tmp/err.txt
-          echo "--- clang -fsyntax-only oqs.h:"
-          clang -fsyntax-only -I "$INC" -x c "$INC/oqs/oqs.h" 2>&1 | head -20
-          echo "--- clang -fsyntax-only sig.h:"
-          clang -fsyntax-only -I "$INC" -x c "$INC/oqs/sig.h" 2>&1 | head -20
+          head -20 /tmp/err.txt
