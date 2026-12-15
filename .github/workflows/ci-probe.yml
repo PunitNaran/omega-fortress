@@ -1,0 +1,23 @@
+name: ci-probe
+on: workflow_dispatch
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust
+        run: rustup default 1.96.0
+      - name: Probe liboqs layout
+        run: |
+          cargo build -p omega-pqcd 2>&1 | tail -3
+          D=$(find target -path '*oqs-sys*' -name sig_bindings.rs | head -1)
+          echo "bindings: $D"
+          grep -o 'size_of::<OQS_SIG>() - [0-9]*usize' "$D" || true
+          grep -c 'pub struct OQS_SIG' "$D" || true
+          echo "--- clang info"
+          clang --version | head -1
+          echo "--- system liboqs?"
+          pkg-config --modversion liboqs 2>&1 || true
+          ls /usr/include/oqs 2>&1 || true
+          echo "--- runner arch"
+          uname -m; nproc
