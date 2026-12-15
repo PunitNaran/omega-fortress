@@ -7,23 +7,17 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install Rust
         run: rustup default 1.96.0
+      - name: Install bindgen-cli
+        run: cargo install bindgen-cli --version 0.71.1 --locked 2>&1 | tail -1
       - name: Probe bindgen directly
         run: |
           set +e
           cargo build -p omega-pqcd 2>&1 | tail -2
           OUT=$(find target -path '*oqs-sys*' -name sig_bindings.rs | head -1 | xargs dirname)
           INC="$OUT/include"
-          echo "=== bindgen no args (default)"
-          bindgen "$INC/oqs/sig.h" 2>&1 | grep -A4 'pub struct OQS_SIG {' | head -6
-          echo "=== bindgen --use-core --ctypes-prefix ::libc"
-          bindgen --use-core --ctypes-prefix '::libc' "$INC/oqs/sig.h" 2>&1 | grep -A4 'pub struct OQS_SIG {' | head -6
-          echo "=== bindgen --size_t-is-usize"
-          bindgen --size_t-is-usize "$INC/oqs/sig.h" 2>&1 | grep -A4 'pub struct OQS_SIG {' | head -6
-          echo "=== bindgen -I INC"
-          bindgen -I "$INC" "$INC/oqs/sig.h" 2>&1 | grep -A4 'pub struct OQS_SIG {' | head -6
-          echo "=== bindgen --default-enum-style rust"
-          bindgen --default-enum-style rust "$INC/oqs/sig.h" 2>&1 | grep -A4 'pub struct OQS_SIG {' | head -6
-          echo "=== bindgen --generate-comments"
-          bindgen --generate-comments "$INC/oqs/sig.h" 2>&1 | grep -A4 'pub struct OQS_SIG {' | head -6
+          for args in "" "--use-core --ctypes-prefix ::libc" "--size_t-is-usize" "-I $INC" "--default-enum-style rust" "--generate-comments"; do
+            echo "=== bindgen $args"
+            bindgen $args "$INC/oqs/sig.h" 2>&1 | grep -A4 'pub struct OQS_SIG {' | head -6
+          done
           echo "=== bindgen version"
           bindgen --version
