@@ -7,22 +7,22 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install Rust
         run: rustup default 1.96.0
+      - name: Install bindgen
+        run: cargo install bindgen-cli --version 0.71.1 --locked 2>&1 | tail -2
       - name: Probe bindgen directly
         run: |
           set +e
           cargo build -p omega-pqcd 2>&1 | tail -2
           OUT=$(find target -path '*oqs-sys*' -name sig_bindings.rs | head -1 | xargs dirname)
           INC="$OUT/include"
-          echo "=== SIG flags in oqsconfig"
-          grep -E 'OQS_ENABLE_SIG_(ML_DSA|DILITHIUM|FALCON|SPHINCS|MAYO|UOV|CROSS) ' "$INC/oqs/oqsconfig.h"
           echo "=== bindgen version"
-          bindgen --version 2>/dev/null || echo "no bindgen binary"
+          bindgen --version
           echo "=== run bindgen on sig.h with oqs-sys args"
           bindgen --use-core --ctypes-prefix '::libc' --size_t_is_usize \
             --allowlist-type 'OQS_SIG.*' --allowlist-function 'OQS_SIG.*' --allowlist-var 'OQS_SIG.*' \
             --blocklist-type 'OQS_SIG_STFL.*' --blocklist-function 'OQS_SIG_STFL.*' --blocklist-var 'OQS_SIG_STFL.*' \
-            -I "$INC" "$INC/oqs/sig.h" 2>/tmp/bg.err | grep -A3 'pub struct OQS_SIG {' | head -8
-          echo "=== bindgen stderr"
-          head -20 /tmp/bg.err
-          echo "=== clang version"
-          clang --version | head -1
+            -I "$INC" "$INC/oqs/sig.h" 2>/tmp/bg.err | grep -A6 'pub struct OQS_SIG {' | head -10
+          echo "=== bindgen stderr (head)"
+          head -30 /tmp/bg.err
+          echo "=== clang -E preprocess sig.h, look for OQS_SIG struct"
+          clang -E -I "$INC" "$INC/oqs/sig.h" 2>/dev/null | grep -A40 'typedef struct OQS_SIG' | head -50
