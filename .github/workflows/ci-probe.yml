@@ -7,26 +7,19 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install Rust
         run: rustup default 1.96.0
-      - name: Probe liboqs layout
+      - name: Probe liboqs parse
         run: |
           set +e
-          cargo build -p omega-pqcd 2>&1 | tail -3
-          D=$(find target -path '*oqs-sys*' -name sig_bindings.rs | head -1)
-          echo "bindings: $D"
-          echo "--- struct OQS_SIG from runner bindings"
-          sed -n '/pub struct OQS_SIG {/,/^}/p' "$D"
-          echo "--- const line"
-          grep -n 'Size of OQS_SIG' "$D"
-          echo "--- probe with system clang on the vendored header"
-          HDR=$(find target -path '*oqs-sys*' -name 'sig.h' -path '*include*' | head -1)
-          echo "hdr: $HDR"
-          cat > /tmp/p.c <<'CEOF'
-          #include <stdio.h>
-          #include <stddef.h>
-          #include "oqs/sig.h"
-          int main(void){ printf("size=%zu\n", sizeof(OQS_SIG)); return 0; }
-          CEOF
-          clang -I "$(dirname "$HDR")" /tmp/p.c -o /tmp/p 2>&1 | head -3 && /tmp/p
-          echo "--- runner info"
-          uname -m; nproc; clang --version | head -1; gcc --version | head -1
+          cargo build -p omega-pqcd 2>&1 | tail -2
+          OUT=$(find target -path '*oqs-sys*' -name sig_bindings.rs | head -1 | xargs dirname)
+          INC="$OUT/include"
+          echo "inc: $INC"
+          ls "$INC/oqs" | head -30
+          echo "--- oqsconfig ENABLE flags"
+          grep -E 'OQS_ENABLE_(SIG|KEM)_' "$INC/oqs/oqsconfig.h" | head -20
+          echo "--- clang parse of sig.h (stderr)"
+          clang -fsyntax-only -I "$INC" -x c "$INC/oqs/sig.h" 2>&1 | head -20
+          echo "--- clang parse of oqs.h (stderr)"
+          clang -fsyntax-only -I "$INC" -x c "$INC/oqs/oqs.h" 2>&1 | head -20
+          echo "--- bindgen version in toolchain"
           rustc --version
