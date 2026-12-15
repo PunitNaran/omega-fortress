@@ -15,9 +15,8 @@ jobs:
           cargo build -p omega-pqcd 2>&1 | tail -2
           OUT=$(find target -path '*oqs-sys*' -name sig_bindings.rs | head -1 | xargs dirname)
           INC="$OUT/include"
-          for args in "" "--use-core --ctypes-prefix ::libc" "--size_t-is-usize" "-I $INC" "--default-enum-style rust" "--generate-comments"; do
-            echo "=== bindgen $args"
-            bindgen $args "$INC/oqs/sig.h" 2>&1 | grep -A4 'pub struct OQS_SIG {' | head -6
-          done
-          echo "=== bindgen version"
-          bindgen --version
+          echo "=== full bindgen output (default args), first 60 lines"
+          bindgen "$INC/oqs/sig.h" 2>&1 | head -60
+          echo "=== exit: $?"
+          echo "=== stderr only"
+          bindgen "$INC/oqs/sig.h" 2>&1 >/dev/null | head -20
