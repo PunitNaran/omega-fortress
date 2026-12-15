@@ -9,14 +9,18 @@ jobs:
         run: rustup default 1.96.0
       - name: Install bindgen-cli
         run: cargo install bindgen-cli --version 0.71.1 --locked 2>&1 | tail -1
-      - name: Probe bindgen directly
+      - name: Probe bindgen with -I
         run: |
           set +e
           cargo build -p omega-pqcd 2>&1 | tail -2
           OUT=$(find target -path '*oqs-sys*' -name sig_bindings.rs | head -1 | xargs dirname)
           INC="$OUT/include"
-          echo "=== full bindgen output (default args), first 60 lines"
-          bindgen "$INC/oqs/sig.h" 2>&1 | head -60
-          echo "=== exit: $?"
-          echo "=== stderr only"
-          bindgen "$INC/oqs/sig.h" 2>&1 >/dev/null | head -20
+          echo "=== bindgen -I INC, capture struct + stderr"
+          bindgen -I "$INC" --use-core --ctypes-prefix '::libc' "$INC/oqs/sig.h" >/tmp/out.rs 2>/tmp/err.txt
+          echo "exit=$?"
+          echo "--- struct in output:"
+          grep -A6 'pub struct OQS_SIG {' /tmp/out.rs | head -8
+          echo "--- stderr:"
+          cat /tmp/err.txt | head -30
+          echo "--- does oqs.h parse? clang -fsyntax-only:"
+          clang -fsyntax-only -I "$INC" -x c "$INC/oqs/oqs.h" 2>&1 | head -20
