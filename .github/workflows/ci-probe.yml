@@ -7,15 +7,15 @@ jobs:
       - uses: actions/checkout@v4
       - name: Inspect libclang
         run: |
-          echo "=== clang binary"
-          clang --version | head -1
+          set +e
+          echo "=== clang binary"; clang --version | head -1
           echo "=== libclang.so candidates"
-          ls -la /usr/lib/llvm-*/lib/libclang.so* 2>/dev/null
-          ls -la /usr/lib/x86_64-linux-gnu/libclang*.so* 2>/dev/null
-          echo "=== llvm-config versions"
+          ls -la /usr/lib/llvm-*/lib/libclang.so* 2>/dev/null || echo "no llvm-*/lib"
+          ls -la /usr/lib/x86_64-linux-gnu/libclang*.so* 2>/dev/null || echo "no x86_64 libclang"
+          echo "=== llvm-config"
           for c in llvm-config llvm-config-21 llvm-config-22 llvm-config-20; do command -v $c >/dev/null && echo "$c: $($c --version 2>/dev/null)"; done
-          echo "=== dpkg libclang"
+          echo "=== dpkg libclang/llvm"
           dpkg -l 2>/dev/null | grep -iE 'libclang|llvm-[0-9]' | awk '{print $2, $3}'
-          echo "=== what clang-sys would find (LIBCLANG_PATH unset)"
-          echo "LIBCLANG_PATH=$LIBCLANG_PATH"
-          find / -name 'libclang.so*' 2>/dev/null | head
+          echo "=== find libclang.so"
+          find /usr -name 'libclang.so*' 2>/dev/null | head
+          echo "=== LIBCLANG_PATH=$LIBCLANG_PATH"
