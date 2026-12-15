@@ -9,14 +9,24 @@ jobs:
         run: rustup default 1.96.0
       - name: Probe liboqs layout
         run: |
-          cargo build -p omega-pqcd 2>&1 | tail -5
+          set +e
+          cargo build -p omega-pqcd 2>&1 | tail -3
           D=$(find target -path '*oqs-sys*' -name sig_bindings.rs | head -1)
           echo "bindings: $D"
-          grep -o 'size_of::<OQS_SIG>() - [0-9]*usize' "$D" || true
-          echo "--- clang"
-          clang --version | head -1
-          echo "--- system liboqs"
-          pkg-config --modversion liboqs 2>&1 || true
-          ls /usr/include/oqs 2>&1 || true
-          echo "--- runner"
-          uname -m; nproc; gcc --version | head -1
+          echo "--- struct OQS_SIG from runner bindings"
+          sed -n '/pub struct OQS_SIG {/,/^}/p' "$D"
+          echo "--- const line"
+          grep -n 'Size of OQS_SIG' "$D"
+          echo "--- probe with system clang on the vendored header"
+          HDR=$(find target -path '*oqs-sys*' -name 'sig.h' -path '*include*' | head -1)
+          echo "hdr: $HDR"
+          cat > /tmp/p.c <<'CEOF'
+          #include <stdio.h>
+          #include <stddef.h>
+          #include "oqs/sig.h"
+          int main(void){ printf("size=%zu\n", sizeof(OQS_SIG)); return 0; }
+          CEOF
+          clang -I "$(dirname "$HDR")" /tmp/p.c -o /tmp/p 2>&1 | head -3 && /tmp/p
+          echo "--- runner info"
+          uname -m; nproc; clang --version | head -1; gcc --version | head -1
+          rustc --version
