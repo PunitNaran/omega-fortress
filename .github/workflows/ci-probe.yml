@@ -9,19 +9,20 @@ jobs:
         run: rustup default 1.96.0
       - name: Install bindgen-cli
         run: cargo install bindgen-cli --version 0.71.1 --locked 2>&1 | tail -1
-      - name: Probe bindgen verbose
+      - name: Probe bindgen variants
         run: |
           set +e
           cargo build -p omega-pqcd 2>&1 | tail -2
           OUT=$(find target -path '*oqs-sys*' -name sig_bindings.rs | head -1 | xargs dirname)
           INC="$OUT/include"
-          echo "=== bindgen --emit-ast verbose"
-          bindgen --default-enum-style rust --use-core --ctypes-prefix '::libc' \
-            --allowlist-type 'OQS_SIG.*' --allowlist-function 'OQS_SIG.*' --allowlist-var 'OQS_SIG.*' \
-            --blocklist-type 'OQS_SIG_STFL.*' --blocklist-function 'OQS_SIG_STFL.*' --blocklist-var 'OQS_SIG_STFL.*' \
-            --emit-ast --verbose \
-            "$INC/oqs/sig.h" -- -I "$INC" 2>&1 | grep -iE 'error|warning|opaque|OQS_SIG|cannot|unknown|invalid' | head -40
-          echo "=== clang -E with -dM to see macros around struct"
-          clang -E -I "$INC" "$INC/oqs/sig.h" 2>&1 | grep -n 'OQS_SIG {' 
-          echo "=== check oqsconfig for OQS_ENABLE_SIG_DILITHIUM etc"
-          grep -E 'OQS_ENABLE_SIG_(DILITHIUM|ML_DSA|FALCON|SPHINCS|MAYO|UOV|CROSS) ' "$INC/oqs/oqsconfig.h"
+          for extra in "" "--generate-comments" "--with-derive-default" "--time-phases"; do
+            echo "=== variant: $extra"
+            bindgen --default-enum-style rust --use-core --ctypes-prefix '::libc' \
+              --allowlist-type 'OQS_SIG.*' --allowlist-function 'OQS_SIG.*' --allowlist-var 'OQS_SIG.*' \
+              --blocklist-type 'OQS_SIG_STFL.*' --blocklist-function 'OQS_SIG_STFL.*' --blocklist-var 'OQS_SIG_STFL.*' \
+              $extra "$INC/oqs/sig.h" -- -I "$INC" 2>/dev/null | grep -o 'pub struct OQS_SIG {[^}]*}' | head -2
+          done
+          echo "=== no allowlist at all"
+          bindgen "$INC/oqs/sig.h" -- -I "$INC" 2>/dev/null | grep -o 'pub struct OQS_SIG {[^}]*}' | head -2
+          echo "=== bindgen version"
+          bindgen --version
