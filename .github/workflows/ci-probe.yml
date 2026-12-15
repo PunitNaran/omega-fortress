@@ -5,24 +5,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Install Rust
-        run: rustup default 1.96.0
-      - name: Install bindgen-cli
-        run: cargo install bindgen-cli --version 0.71.1 --locked 2>&1 | tail -1
-      - name: Probe bindgen variants
+      - name: Inspect libclang
         run: |
-          set +e
-          cargo build -p omega-pqcd 2>&1 | tail -2
-          OUT=$(find target -path '*oqs-sys*' -name sig_bindings.rs | head -1 | xargs dirname)
-          INC="$OUT/include"
-          for extra in "" "--generate-comments" "--with-derive-default" "--time-phases"; do
-            echo "=== variant: $extra"
-            bindgen --default-enum-style rust --use-core --ctypes-prefix '::libc' \
-              --allowlist-type 'OQS_SIG.*' --allowlist-function 'OQS_SIG.*' --allowlist-var 'OQS_SIG.*' \
-              --blocklist-type 'OQS_SIG_STFL.*' --blocklist-function 'OQS_SIG_STFL.*' --blocklist-var 'OQS_SIG_STFL.*' \
-              $extra "$INC/oqs/sig.h" -- -I "$INC" 2>/dev/null | grep -o 'pub struct OQS_SIG {[^}]*}' | head -2
-          done
-          echo "=== no allowlist at all"
-          bindgen "$INC/oqs/sig.h" -- -I "$INC" 2>/dev/null | grep -o 'pub struct OQS_SIG {[^}]*}' | head -2
-          echo "=== bindgen version"
-          bindgen --version
+          echo "=== clang binary"
+          clang --version | head -1
+          echo "=== libclang.so candidates"
+          ls -la /usr/lib/llvm-*/lib/libclang.so* 2>/dev/null
+          ls -la /usr/lib/x86_64-linux-gnu/libclang*.so* 2>/dev/null
+          echo "=== llvm-config versions"
+          for c in llvm-config llvm-config-21 llvm-config-22 llvm-config-20; do command -v $c >/dev/null && echo "$c: $($c --version 2>/dev/null)"; done
+          echo "=== dpkg libclang"
+          dpkg -l 2>/dev/null | grep -iE 'libclang|llvm-[0-9]' | awk '{print $2, $3}'
+          echo "=== what clang-sys would find (LIBCLANG_PATH unset)"
+          echo "LIBCLANG_PATH=$LIBCLANG_PATH"
+          find / -name 'libclang.so*' 2>/dev/null | head
