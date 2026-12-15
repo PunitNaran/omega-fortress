@@ -9,18 +9,23 @@ jobs:
         run: rustup default 1.96.0
       - name: Install bindgen-cli
         run: cargo install bindgen-cli --version 0.71.1 --locked 2>&1 | tail -1
-      - name: Probe bindgen with -I
+      - name: Probe bindgen exact args
         run: |
           set +e
           cargo build -p omega-pqcd 2>&1 | tail -2
           OUT=$(find target -path '*oqs-sys*' -name sig_bindings.rs | head -1 | xargs dirname)
           INC="$OUT/include"
-          echo "=== bindgen -I INC, capture struct + stderr"
-          bindgen -I "$INC" --use-core --ctypes-prefix '::libc' "$INC/oqs/sig.h" >/tmp/out.rs 2>/tmp/err.txt
+          echo "=== exact oqs-sys builder args"
+          bindgen --default-enum-style rust --size_t-is-usize --use-core --ctypes-prefix '::libc' \
+            --allowlist-type 'OQS_SIG.*' --allowlist-function 'OQS_SIG.*' --allowlist-var 'OQS_SIG.*' \
+            --blocklist-type 'OQS_SIG_STFL.*' --blocklist-function 'OQS_SIG_STFL.*' --blocklist-var 'OQS_SIG_STFL.*' \
+            "$INC/oqs/sig.h" -- -I "$INC" >/tmp/out.rs 2>/tmp/err.txt
           echo "exit=$?"
-          echo "--- struct in output:"
-          grep -A6 'pub struct OQS_SIG {' /tmp/out.rs | head -8
+          echo "--- struct:"
+          grep -A8 'pub struct OQS_SIG {' /tmp/out.rs | head -10
           echo "--- stderr:"
-          cat /tmp/err.txt | head -30
-          echo "--- does oqs.h parse? clang -fsyntax-only:"
+          head -30 /tmp/err.txt
+          echo "--- clang -fsyntax-only oqs.h:"
           clang -fsyntax-only -I "$INC" -x c "$INC/oqs/oqs.h" 2>&1 | head -20
+          echo "--- clang -fsyntax-only sig.h:"
+          clang -fsyntax-only -I "$INC" -x c "$INC/oqs/sig.h" 2>&1 | head -20
